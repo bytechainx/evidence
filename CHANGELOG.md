@@ -23,8 +23,6 @@
 
 ### 变更
 
-- 2026-12-07：完成特性 037 双 App Ruleset（`git-gov-v2-verified-branches` + `git-gov-v2-main-promotion`）精确 SHA 快进晋升试点验证。
-
 - `EvidenceError` 标记 `#[non_exhaustive]`：下游穷举 match 需加通配臂，新增变体不再视为 PATCH 兼容。
 - `FileProcessLock` 与 `pid_is_alive` 文档补充非 Linux 平台陈旧锁手动清理流程说明。
 
