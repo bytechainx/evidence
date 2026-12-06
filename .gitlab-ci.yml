@@ -12,6 +12,12 @@ variables:
   CARGO_TERM_COLOR: always
   MSRV: "1.77"
 
+cargo-fmt:
+  image: git.xhyperium.com:5050/xhyperium/workspace/rust-ci@sha256:1be39fb3d09c35bfc6a6ecf9ed6fe54bb5b60aa36b9cec5dbf52ded9604b422c
+
+cargo-clippy:
+  image: git.xhyperium.com:5050/xhyperium/workspace/rust-ci@sha256:1be39fb3d09c35bfc6a6ecf9ed6fe54bb5b60aa36b9cec5dbf52ded9604b422c
+
 .rust:
   image: rust:1.88
   tags: [docker]
