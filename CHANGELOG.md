@@ -23,6 +23,8 @@
 
 ### 变更
 
+- `cargo-fmt`、`cargo-clippy`、`supply-chain` 改用中央已采用的固定 digest 预装镜像，修复缺少 `rustfmt`、`clippy` 组件及源码安装 `cargo-deny 0.22.3` 要求 Rust 1.95 而原作业使用 1.88 导致的失败；供应链检查直接使用预装的 `cargo-deny` 二进制。
+- `GOVERNANCE.md` 登记受控双 App 试点范围、只读验证回执与后续审批及验收条件。
 - `EvidenceError` 标记 `#[non_exhaustive]`：下游穷举 match 需加通配臂，新增变体不再视为 PATCH 兼容。
 - `FileProcessLock` 与 `pid_is_alive` 文档补充非 Linux 平台陈旧锁手动清理流程说明。
 
