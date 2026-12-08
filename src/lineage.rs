@@ -26,7 +26,7 @@ pub struct LineageBinding {
     raw_sha256: String,
     /// 溯源标识（lineage），例如数据批次血缘标识（非空）。
     lineage: String,
-    /// PIT（Point-in-Time）时间点：RFC3339 时间戳或 Unix 毫秒数字串。
+    /// PIT（Point-in-Time）时间点：严格 RFC 3339 时间戳或规范 `i64` Unix epoch 整数字符串。
     pit: String,
 }
 
@@ -125,7 +125,7 @@ impl DecisionComposition {
 /// 溯源一致性校验（B4 FR-003）：校验单个 [`LineageBinding`] 的结构性不变量。
 ///
 /// 校验内容：`provider_request_id` / `lineage` 非空且无保留字符、
-/// `raw_sha256` 为 64 位十六进制、`pit` 为 RFC3339 时间戳或 Unix 毫秒数字串。
+/// `raw_sha256` 为 64 位十六进制、`pit` 为严格 RFC 3339 时间戳或规范 `i64` Unix epoch 整数字符串。
 /// 内容级与 provider 数据对账见模块文档 CONTRACT_GAP。
 pub fn verify_lineage(binding: &LineageBinding) -> Result<(), EvidenceError> {
     validate_component("provider_request_id", &binding.provider_request_id, false)?;
@@ -149,42 +149,80 @@ pub fn verify_composition(composition: &DecisionComposition) -> Result<(), Evide
     Ok(())
 }
 
-/// 校验 PIT 时间点：RFC3339 时间戳或 Unix 毫秒数字串。
+/// 校验 PIT 时间点：规范 `i64` Unix epoch 整数字符串或严格 RFC 3339 时间戳。
 fn validate_pit(value: &str) -> Result<(), EvidenceError> {
     validate_component("pit", value, true)?;
-    let valid = if value.bytes().all(|byte| byte.is_ascii_digit()) {
-        value.len() >= 13
-    } else {
-        is_rfc3339(value)
-    };
-    if valid {
+    if is_canonical_i64_epoch(value) || is_rfc3339(value) {
         Ok(())
     } else {
         Err(EvidenceError::LineageInvalid(format!(
-            "pit 必须是 RFC3339 时间戳或 Unix 毫秒数字串，实际：{value}"
+            "pit 必须是 RFC 3339 时间戳或规范 i64 Unix epoch 整数字符串，实际：{value}"
         )))
     }
 }
 
-/// RFC3339 时间戳形状校验（只校验语法形状，不校验公历日期合法性）。
+/// 规范 `i64` Unix epoch 整数字符串校验。
+///
+/// 允许 `"0"`、负 epoch 与任意合法 `i64`（覆盖秒/毫秒/微秒/纳秒）；
+/// 严格拒绝前导零、`"-0"`、`"+..."`、非数字字符与超 `i64` 大数。
+fn is_canonical_i64_epoch(value: &str) -> bool {
+    if value == "0" {
+        return true;
+    }
+    let digits = match value.strip_prefix('-') {
+        Some(rest) => rest,
+        None => value,
+    };
+    let bytes = digits.as_bytes();
+    match bytes.first() {
+        Some(first) if (b'1'..=b'9').contains(first) => {}
+        _ => return false,
+    }
+    bytes.iter().all(u8::is_ascii_digit) && value.parse::<i64>().is_ok()
+}
+
+/// 严格 RFC 3339 时间戳校验（语法形状 + 真实公历闰年/天数 + 时分秒与时区偏移边界）。
 fn is_rfc3339(value: &str) -> bool {
     let bytes = value.as_bytes();
-    if bytes.len() < 20 || bytes[10] != b'T' {
+    if bytes.len() < 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
         return false;
     }
-    let date_ok = bytes[0..4].iter().all(u8::is_ascii_digit)
-        && bytes[4] == b'-'
-        && bytes[5..7].iter().all(u8::is_ascii_digit)
-        && bytes[7] == b'-'
-        && bytes[8..10].iter().all(u8::is_ascii_digit);
-    let time_ok = bytes[11..13].iter().all(u8::is_ascii_digit)
-        && bytes[13] == b':'
-        && bytes[14..16].iter().all(u8::is_ascii_digit)
-        && bytes[16] == b':'
-        && bytes[17..19].iter().all(u8::is_ascii_digit);
-    if !date_ok || !time_ok {
+
+    let Some(year) = parse_four_digits(&bytes[0..4]) else {
+        return false;
+    };
+    let Some(month) = parse_two_digits(&bytes[5..7]) else {
+        return false;
+    };
+    let Some(day) = parse_two_digits(&bytes[8..10]) else {
+        return false;
+    };
+    let Some(max_day) = days_in_month(year, month) else {
+        return false;
+    };
+    if day == 0 || day > max_day {
         return false;
     }
+
+    let Some(hour) = parse_two_digits(&bytes[11..13]) else {
+        return false;
+    };
+    let Some(minute) = parse_two_digits(&bytes[14..16]) else {
+        return false;
+    };
+    let Some(second) = parse_two_digits(&bytes[17..19]) else {
+        return false;
+    };
+    if hour > 23 || minute > 59 || second > 60 {
+        return false;
+    }
+
     let mut index = 19;
     if bytes.get(index) == Some(&b'.') {
         index += 1;
@@ -196,18 +234,54 @@ fn is_rfc3339(value: &str) -> bool {
             return false;
         }
     }
-    let rest = &value[index..];
-    rest == "Z" || is_utc_offset(rest)
+
+    let rest = &bytes[index..];
+    rest == b"Z" || is_utc_offset(rest)
 }
 
-/// `±HH:MM` 时区偏移校验。
-fn is_utc_offset(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 6
-        && (bytes[0] == b'+' || bytes[0] == b'-')
-        && bytes[1..3].iter().all(u8::is_ascii_digit)
-        && bytes[3] == b':'
-        && bytes[4..6].iter().all(u8::is_ascii_digit)
+/// `±HH:MM` 时区偏移校验（小时 `0..=23`、分钟 `0..=59`）。
+fn is_utc_offset(bytes: &[u8]) -> bool {
+    if bytes.len() != 6 || (bytes[0] != b'+' && bytes[0] != b'-') || bytes[3] != b':' {
+        return false;
+    }
+    let Some(hour) = parse_two_digits(&bytes[1..3]) else {
+        return false;
+    };
+    let Some(minute) = parse_two_digits(&bytes[4..6]) else {
+        return false;
+    };
+    hour <= 23 && minute <= 59
+}
+
+fn parse_two_digits(bytes: &[u8]) -> Option<u8> {
+    if bytes.len() != 2 || !bytes[0].is_ascii_digit() || !bytes[1].is_ascii_digit() {
+        return None;
+    }
+    Some((bytes[0] - b'0') * 10 + (bytes[1] - b'0'))
+}
+
+fn parse_four_digits(bytes: &[u8]) -> Option<u16> {
+    if bytes.len() != 4 || !bytes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let mut acc: u16 = 0;
+    for &byte in bytes {
+        acc = acc * 10 + u16::from(byte - b'0');
+    }
+    Some(acc)
+}
+
+fn is_leap_year(year: u16) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn days_in_month(year: u16, month: u8) -> Option<u8> {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
+        4 | 6 | 9 | 11 => Some(30),
+        2 => Some(if is_leap_year(year) { 29 } else { 28 }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -330,10 +404,115 @@ mod tests {
     }
 
     #[test]
-    fn rejects_short_millis_pit() {
-        // 纯数字但不足 Unix 毫秒长度 → 拒绝。
-        let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, "123456");
-        assert!(matches!(result, Err(EvidenceError::LineageInvalid(_))));
+    fn accepts_canonical_i64_epoch_pits() {
+        let valid_epochs = [
+            "0",
+            "-1",
+            "-1000",
+            "-2208988800000",
+            "-9223372036854775808",
+            "1",
+            "1234567890",
+            PIT_MILLIS,
+            "1785249296000000000",
+            "9223372036854775807",
+        ];
+        for pit in valid_epochs {
+            let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
+            assert!(
+                result.is_ok(),
+                "合法 i64 epoch pit {pit} 应被接受：{result:?}"
+            );
+            if let Ok(binding) = result {
+                assert!(verify_lineage(&binding).is_ok(), "pit={pit}");
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_non_canonical_or_out_of_range_epoch_pits() {
+        let invalid_epochs = [
+            "00",
+            "01",
+            "0000000000000",
+            "-0",
+            "-01",
+            "-0000000000000",
+            "+0",
+            "+1",
+            "+1785249296000",
+            "-",
+            "1234abc",
+            "1_000",
+            " 1000",
+            "1000 ",
+            "9223372036854775808",
+            "-9223372036854775809",
+            "99999999999999999999999999",
+        ];
+        for pit in invalid_epochs {
+            let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
+            assert!(
+                matches!(result, Err(EvidenceError::LineageInvalid(_))),
+                "非法 epoch pit 必须被拒绝：{pit}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_valid_rfc3339_calendar_and_timezone_boundaries() {
+        let valid_timestamps = [
+            "2024-02-29T23:59:59Z",
+            "2000-02-29T00:00:00Z",
+            "2026-02-28T23:59:59Z",
+            "2016-12-31T23:59:60Z",
+            "2026-04-30T00:00:00+00:00",
+            "2026-01-31T00:00:00-00:00",
+            "2026-08-27T12:34:56.123456789+23:59",
+            "2026-08-27T00:00:00.0-23:59",
+        ];
+        for pit in valid_timestamps {
+            let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
+            assert!(
+                result.is_ok(),
+                "合法 RFC 3339 pit {pit} 应被接受：{result:?}"
+            );
+            if let Ok(binding) = result {
+                assert!(verify_lineage(&binding).is_ok(), "pit={pit}");
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_rfc3339_calendar_time_and_timezone_values() {
+        let invalid_timestamps = [
+            "2026-02-30T99:99:99+99:99",
+            "2026-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2100-02-29T00:00:00Z",
+            "2026-00-10T00:00:00Z",
+            "2026-13-10T00:00:00Z",
+            "2026-01-00T00:00:00Z",
+            "2026-04-31T00:00:00Z",
+            "2026-01-32T00:00:00Z",
+            "2026-08-27T24:00:00Z",
+            "2026-08-27T12:60:00Z",
+            "2026-08-27T12:34:61Z",
+            "2026-08-27T12:34:56+24:00",
+            "2026-08-27T12:34:56-24:00",
+            "2026-08-27T12:34:56+08:60",
+            "2026-08-27T12:34:56-08:60",
+            "2026-08-27T12:34:56.Z",
+            "2026-08-27T12:34:56Zextra",
+            "2026-08-27 12:34:56Z",
+        ];
+        for pit in invalid_timestamps {
+            let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
+            assert!(
+                matches!(result, Err(EvidenceError::LineageInvalid(_))),
+                "非法 RFC 3339 pit 必须被拒绝：{pit}"
+            );
+        }
     }
 
     #[test]
