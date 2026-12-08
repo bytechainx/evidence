@@ -3,16 +3,16 @@
 //! 记录 provider 请求标识 → raw SHA → lineage → PIT 的溯源绑定链，并纳入
 //! [`DecisionComposition`]，使决策与输入数据来源可追溯。
 //!
-//! ## CONTRACT_GAP（跨域，未决）
+//! ## `CONTRACT_GAP`（跨域，未决）
 //!
-//! macro_data 域的 provider PIT/lineage **数据采集本身**不在本 crate 范围
+//! `macro_data` 域的 provider PIT/lineage **数据采集本身**不在本 crate 范围
 //! （本 crate 不依赖 `contracts` / 分析域，见 `lib.rs` 模块文档）。本模块只
 //! **消费其契约**：`provider_request_id` / `raw_sha256` / `lineage` / `pit`
 //! 四字段。因此 [`verify_lineage`] 校验的是**结构性一致性**（字段存在且格式
 //! 合法，使 raw SHA→lineage→PIT 链完整可追溯）；provider 侧真实数据的
-//! **内容级对账**须待 macro_data 域提供数据契约后由该域实现。
+//! **内容级对账**须待 `macro_data` 域提供数据契约后由该域实现。
 
-use crate::{validate_component, validate_digest, EvidenceError};
+use crate::{validate_component, validate_digest, CommaPolicy, EvidenceError};
 
 /// 单条 macro provider 溯源绑定。
 ///
@@ -32,6 +32,11 @@ pub struct LineageBinding {
 
 impl LineageBinding {
     /// 创建并校验一条溯源绑定。
+    ///
+    /// # Errors
+    ///
+    /// 当任一字段为空、包含保留字符、`raw_sha256` 非 64 位十六进制或 `pit` 格式不合法时，
+    /// 返回对应的 [`EvidenceError`]。
     pub fn new(
         provider_request_id: impl Into<String>,
         raw_sha256: impl Into<String>,
@@ -89,6 +94,11 @@ pub struct DecisionComposition {
 
 impl DecisionComposition {
     /// 创建并校验一个决策组合。
+    ///
+    /// # Errors
+    ///
+    /// 当 `decision_id`、`record_ref` 或任一 [`LineageBinding`] 校验失败，或 `composition`
+    /// 为空时，返回对应的 [`EvidenceError`]。
     pub fn new(
         decision_id: impl Into<String>,
         composition: Vec<LineageBinding>,
@@ -126,19 +136,36 @@ impl DecisionComposition {
 ///
 /// 校验内容：`provider_request_id` / `lineage` 非空且无保留字符、
 /// `raw_sha256` 为 64 位十六进制、`pit` 为严格 RFC 3339 时间戳或规范 `i64` Unix epoch 整数字符串。
-/// 内容级与 provider 数据对账见模块文档 CONTRACT_GAP。
+/// 内容级与 provider 数据对账见模块文档 `CONTRACT_GAP`。
+///
+/// # Errors
+///
+/// 当任一字段不满足结构性不变量时，返回对应的 [`EvidenceError`]。
 pub fn verify_lineage(binding: &LineageBinding) -> Result<(), EvidenceError> {
-    validate_component("provider_request_id", &binding.provider_request_id, false)?;
+    validate_component(
+        "provider_request_id",
+        &binding.provider_request_id,
+        CommaPolicy::Allowed,
+    )?;
     validate_digest("raw_sha256", &binding.raw_sha256)?;
-    validate_component("lineage", &binding.lineage, false)?;
+    validate_component("lineage", &binding.lineage, CommaPolicy::Allowed)?;
     validate_pit(&binding.pit)
 }
 
 /// 溯源组合一致性校验（B4 FR-003）：校验 [`DecisionComposition`] 及其中每个绑定。
+///
+/// # Errors
+///
+/// 当 `decision_id`、`record_ref` 或任一子绑定校验失败，或 `composition` 为空时，
+/// 返回对应的 [`EvidenceError`]。
 pub fn verify_composition(composition: &DecisionComposition) -> Result<(), EvidenceError> {
-    validate_component("decision_id", &composition.decision_id, false)?;
+    validate_component(
+        "decision_id",
+        &composition.decision_id,
+        CommaPolicy::Allowed,
+    )?;
     if let Some(record_ref) = &composition.record_ref {
-        validate_component("record_ref", record_ref, false)?;
+        validate_component("record_ref", record_ref, CommaPolicy::Allowed)?;
     }
     if composition.composition.is_empty() {
         return Err(EvidenceError::EmptyField("composition"));
@@ -151,7 +178,7 @@ pub fn verify_composition(composition: &DecisionComposition) -> Result<(), Evide
 
 /// 校验 PIT 时间点：规范 `i64` Unix epoch 整数字符串或严格 RFC 3339 时间戳。
 fn validate_pit(value: &str) -> Result<(), EvidenceError> {
-    validate_component("pit", value, true)?;
+    validate_component("pit", value, CommaPolicy::Reserved)?;
     if is_canonical_i64_epoch(value) || is_rfc3339(value) {
         Ok(())
     } else {

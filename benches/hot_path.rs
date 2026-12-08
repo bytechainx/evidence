@@ -18,6 +18,7 @@ fn iters() -> u32 {
     }
 }
 
+#[allow(clippy::print_stdout)] // 基准测试程序需向标准输出打印耗时统计
 fn main() {
     let n = iters();
     let store = MemoryEvidenceStore::new();

@@ -8,17 +8,17 @@
 //!
 //! 逐公开入口的先红后绿：下表每个入口先在 `/tmp` 变异副本上观测红、再在本树观测绿；
 //! 红绿过程（变异描述 + 复现命令）见 PR 描述。
-//!
-//! // TDD-PROBE: EvidenceStore::append | 变异：next_seq 不递增（第二条回执序号仍为 1） | 红=append_assigns_monotonic_seq | 绿=append_assigns_monotonic_seq
-//! // TDD-PROBE: EvidenceStore::append_idempotent | 变异：幂等查找恒返回 None（每次新增） | 红=idempotent_append_reuses_receipt | 绿=idempotent_append_reuses_receipt
-//! // TDD-PROBE: EvidenceStore::append_with_binding | 变异：回执 binding 恒置 None | 红=append_with_binding_records_binding | 绿=append_with_binding_records_binding
-//! // TDD-PROBE: MemoryEvidenceStore::new | 变异：初始序号从 0 起（首条回执 seq=0） | 红=memory_seq_starts_at_one | 绿=memory_seq_starts_at_one
-//! // TDD-PROBE: FileEvidenceStore::open | 变异：去掉 writer 锁 acquire（允许第二个 opener） | 红=file_open_is_exclusive | 绿=file_open_is_exclusive
-//! // TDD-PROBE: EvidenceRecord::canonical_line | 变异：字段分隔符由竖线改为逗号 | 红=canonical_line_is_pipe_delimited | 绿=canonical_line_is_pipe_delimited
-//! // TDD-PROBE: parse_line | 变异：去掉 seq==0 的拒绝分支 | 红=parse_line_rejects_zero_seq | 绿=parse_line_rejects_zero_seq
-//! // TDD-PROBE: sha256_hex | 变异：十六进制编码改为大写 | 红=sha256_hex_matches_known_vectors | 绿=sha256_hex_matches_known_vectors
-//! // TDD-PROBE: sign::sign_canonical | 变异：签名材料不纳入 payload | 红=signature_covers_payload | 绿=signature_covers_payload
-//! // TDD-PROBE: sign::verify_canonical | 变异：verify 恒返回 Ok（跳过比较） | 红=verify_rejects_foreign_signature | 绿=verify_rejects_foreign_signature
+
+// TDD-PROBE: EvidenceStore::append | 变异：next_seq 不递增（第二条回执序号仍为 1） | 红=append_assigns_monotonic_seq | 绿=append_assigns_monotonic_seq
+// TDD-PROBE: EvidenceStore::append_idempotent | 变异：幂等查找恒返回 None（每次新增） | 红=idempotent_append_reuses_receipt | 绿=idempotent_append_reuses_receipt
+// TDD-PROBE: EvidenceStore::append_with_binding | 变异：回执 binding 恒置 None | 红=append_with_binding_records_binding | 绿=append_with_binding_records_binding
+// TDD-PROBE: MemoryEvidenceStore::new | 变异：初始序号从 0 起（首条回执 seq=0） | 红=memory_seq_starts_at_one | 绿=memory_seq_starts_at_one
+// TDD-PROBE: FileEvidenceStore::open | 变异：去掉 writer 锁 acquire（允许第二个 opener） | 红=file_open_is_exclusive | 绿=file_open_is_exclusive
+// TDD-PROBE: EvidenceRecord::canonical_line | 变异：字段分隔符由竖线改为逗号 | 红=canonical_line_is_pipe_delimited | 绿=canonical_line_is_pipe_delimited
+// TDD-PROBE: parse_line | 变异：去掉 seq==0 的拒绝分支 | 红=parse_line_rejects_zero_seq | 绿=parse_line_rejects_zero_seq
+// TDD-PROBE: sha256_hex | 变异：十六进制编码改为大写 | 红=sha256_hex_matches_known_vectors | 绿=sha256_hex_matches_known_vectors
+// TDD-PROBE: sign::sign_canonical | 变异：签名材料不纳入 payload | 红=signature_covers_payload | 绿=signature_covers_payload
+// TDD-PROBE: sign::verify_canonical | 变异：verify 恒返回 Ok（跳过比较） | 红=verify_rejects_foreign_signature | 绿=verify_rejects_foreign_signature
 
 use evidence::{
     artifact_manifest_digest, parse_line, sha256_hex, sign_canonical, verify_canonical,
@@ -100,7 +100,7 @@ fn append_with_binding_records_binding() {
 #[test]
 fn memory_seq_starts_at_one() {
     let store = MemoryEvidenceStore::new();
-    assert!(store.entries().expect("空快照").is_empty());
+    assert_eq!(store.entries().expect("空快照"), Vec::new());
     assert_eq!(
         store.durability(),
         EvidenceDurability::Volatile,

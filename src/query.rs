@@ -7,17 +7,33 @@ use crate::{AppendReceipt, EvidenceError, EvidenceRecord, FileEvidenceStore, Mem
 /// 只读 Evidence 查询面；与 [`crate::EvidenceStore`] 追加 seam 解耦。
 pub trait EvidenceReader {
     /// 返回当前已追加条目数量。
+    ///
+    /// # Errors
+    ///
+    /// 当底层存储访问失败或锁中毒时返回 [`EvidenceError`]。
     fn len(&self) -> Result<usize, EvidenceError>;
 
     /// 是否尚无追加条目。
+    ///
+    /// # Errors
+    ///
+    /// 当底层 [`EvidenceReader::len`] 查询失败时返回 [`EvidenceError`]。
     fn is_empty(&self) -> Result<bool, EvidenceError> {
         Ok(self.len()? == 0)
     }
 
     /// 按单调递增序号检索回执；序号不存在时返回 `None`。
+    ///
+    /// # Errors
+    ///
+    /// 当底层存储访问失败或锁中毒时返回 [`EvidenceError`]。
     fn get(&self, seq: u64) -> Result<Option<AppendReceipt>, EvidenceError>;
 
     /// 按规范化 [`EvidenceRecord`] 检索首条匹配回执。
+    ///
+    /// # Errors
+    ///
+    /// 当底层存储访问失败或锁中毒时返回 [`EvidenceError`]。
     fn find_by_record(
         &self,
         record: &EvidenceRecord,

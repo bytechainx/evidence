@@ -4,6 +4,8 @@
     clippy::panic,
     clippy::unreachable
 )]
+//! 记录存储与行协议持久化集成测试。
+
 use evidence::{
     artifact_manifest_digest, parse_line, sha256_hex, EvidenceDurability, EvidenceRecord,
     EvidenceStore, FileEvidenceStore, MemoryEvidenceStore, ReceiptBinding,

@@ -36,6 +36,7 @@ use crate::EvidenceError;
 ///
 /// **警告**：在确认步骤 1 和 2 之前删除锁文件，**将导致双写，破坏
 /// evidence 文件完整性**。
+#[derive(Debug)]
 pub(super) struct FileProcessLock {
     path: Option<PathBuf>,
     _file: File,

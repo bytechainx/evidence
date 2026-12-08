@@ -12,6 +12,11 @@ use crate::{
 };
 
 /// 解析一条带追加序号的 Evidence 行。
+///
+/// # Errors
+///
+/// 当序号缺失、非正整数、行协议格式不匹配或内部记录/绑定字段校验失败时，
+/// 返回对应的 [`EvidenceError`]。
 pub fn parse_line(line: &str) -> Result<AppendReceipt, EvidenceError> {
     let mut parts = line.splitn(3, '\t');
     let seq = parts
@@ -91,10 +96,19 @@ pub fn sha256_hex(payload: impl AsRef<[u8]>) -> String {
     encode_hex(&hasher.finalize())
 }
 
+/// 行协议组件校验中的逗号策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CommaPolicy {
+    /// 字段允许包含逗号。
+    Allowed,
+    /// 逗号作为分隔符保留，字段内禁止出现。
+    Reserved,
+}
+
 pub(crate) fn validate_component(
     field: &'static str,
     value: &str,
-    comma_reserved: bool,
+    comma_policy: CommaPolicy,
 ) -> Result<(), EvidenceError> {
     if value.is_empty() {
         return Err(EvidenceError::EmptyField(field));
@@ -102,7 +116,7 @@ pub(crate) fn validate_component(
     if value
         .chars()
         .any(|character| matches!(character, '|' | '\t' | '\r' | '\n'))
-        || (comma_reserved && value.contains(','))
+        || (comma_policy == CommaPolicy::Reserved && value.contains(','))
     {
         return Err(EvidenceError::InvalidCharacter(field));
     }
@@ -127,8 +141,8 @@ fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(bytes.len() * 2);
     for &byte in bytes {
-        output.push(HEX[(byte >> 4) as usize] as char);
-        output.push(HEX[(byte & 0x0f) as usize] as char);
+        output.push(char::from(HEX[usize::from(byte >> 4)]));
+        output.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
     output
 }

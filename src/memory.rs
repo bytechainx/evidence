@@ -32,6 +32,10 @@ impl MemoryEvidenceStore {
     }
 
     /// 返回当前追加快照。
+    ///
+    /// # Errors
+    ///
+    /// 当内部状态锁中毒时返回 [`EvidenceError::LockPoisoned`]。
     pub fn entries(&self) -> Result<Vec<AppendReceipt>, EvidenceError> {
         self.state
             .lock()
@@ -40,6 +44,10 @@ impl MemoryEvidenceStore {
     }
 
     /// 关闭 store；用于验证 fail-closed 行为。
+    ///
+    /// # Errors
+    ///
+    /// 当内部状态锁中毒时返回 [`EvidenceError::LockPoisoned`]。
     pub fn close(&self) -> Result<(), EvidenceError> {
         self.state
             .lock()

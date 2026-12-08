@@ -5,12 +5,12 @@
     clippy::unreachable
 )]
 //! SDD 规格对照（特性 002）：把 `docs/标准.md` 的章节条款转成可执行断言。
-//!
-//! // SPEC-MAP: S-1 | 1. 定位 | assert_positioning
-//! // SPEC-MAP: S-2 | 2. 数据模型标准 | assert_record_model
-//! // SPEC-MAP: S-3 | 3. 追加语义标准 | assert_append_semantics
-//! // SPEC-MAP: S-4 | 4. 完整性标准 | assert_integrity
-//! // SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
+
+// SPEC-MAP: S-1 | 1. 定位 | assert_positioning
+// SPEC-MAP: S-2 | 2. 数据模型标准 | assert_record_model
+// SPEC-MAP: S-3 | 3. 追加语义标准 | assert_append_semantics
+// SPEC-MAP: S-4 | 4. 完整性标准 | assert_integrity
+// SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
 
 use evidence::{
     artifact_manifest_digest, parse_line, sha256_hex, sign_canonical, verify_approval,
@@ -131,6 +131,14 @@ fn assert_record_model() {
     assert_eq!(digest_a, digest_b, "清单摘要应与顺序无关");
 }
 
+struct RejectOnly;
+
+impl EvidenceStore for RejectOnly {
+    fn append(&self, _record: &EvidenceRecord) -> Result<AppendReceipt, EvidenceError> {
+        Err(EvidenceError::Closed)
+    }
+}
+
 /// S-3：追加语义标准——序号、幂等、默认拒绝、持久性声明与 fail-closed。
 #[test]
 fn assert_append_semantics() {
@@ -151,7 +159,7 @@ fn assert_append_semantics() {
     let conflict = ReceiptBinding::new(
         "0000000000000000000000000000000000000003",
         "staging",
-        binding().artifact_digest.clone(),
+        binding().artifact_digest,
     )
     .expect("另一绑定");
     assert!(matches!(
@@ -160,12 +168,6 @@ fn assert_append_semantics() {
     ));
 
     // 未实现幂等 / 绑定的适配器走默认拒绝，避免调用方误认为可重试。
-    struct RejectOnly;
-    impl EvidenceStore for RejectOnly {
-        fn append(&self, _record: &EvidenceRecord) -> Result<AppendReceipt, EvidenceError> {
-            Err(EvidenceError::Closed)
-        }
-    }
     let minimal = RejectOnly;
     assert_eq!(minimal.durability(), EvidenceDurability::Volatile);
     assert!(matches!(

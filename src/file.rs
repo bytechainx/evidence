@@ -27,11 +27,12 @@ use lock::{file_identity, FileIdentity, FileProcessLock};
 /// 每行格式为 `{seq}\t{canonical_record}\n`。追加会执行 `flush` 与
 /// `sync_data`，重新打开时会校验既有行并从最大序号继续。它是本地 durable
 /// 适配器，不是远程审计服务、签名链或完整合规产品。
+#[derive(Debug)]
 pub struct FileEvidenceStore {
     path: PathBuf,
     identity: FileIdentity,
     _process_lock: FileProcessLock,
-    /// open() 时是否因尾行半写损坏而截断恢复。
+    /// `open()` 时是否因尾行半写损坏而截断恢复。
     truncated_on_open: bool,
     state: Mutex<FileState>,
 }
@@ -75,6 +76,7 @@ impl Drop for ActiveFileGuard {
     }
 }
 
+#[derive(Debug)]
 struct FileState {
     file: File,
     next_seq: u64,
@@ -99,10 +101,11 @@ struct FileState {
 /// }
 /// ```
 ///
-/// # 与 FileEvidenceStore 的互斥
+/// # 与 `FileEvidenceStore` 的互斥
 ///
 /// 本迭代器持有进程写锁；同一文件上不能同时存在
 /// [`FileEvidenceStore`] 与本迭代器。这是 fail-closed 语义的组成部分。
+#[derive(Debug)]
 pub struct FileEvidenceIter {
     reader: std::io::BufReader<std::fs::File>,
     _lock: FileProcessLock,
@@ -115,6 +118,10 @@ impl FileEvidenceIter {
     ///
     /// 每次 [`Iterator::next()`] 调用从文件中读取一行并解析为
     /// [`AppendReceipt`]。到达文件末尾或遇到空行时返回 `None`。
+    ///
+    /// # Errors
+    ///
+    /// 当文件不存在、无法获取进程锁或底层文件系统 I/O 失败时，返回对应的 [`EvidenceError`]。
     pub fn open(path: impl AsRef<Path>) -> Result<Self, crate::EvidenceError> {
         let path = path.as_ref();
         let canonical = std::fs::canonicalize(path).map_err(crate::EvidenceError::Durability)?;
@@ -176,6 +183,10 @@ impl Iterator for FileEvidenceIter {
 /// 本函数与 [`FileEvidenceStore::open`] 使用相同的 [`parse_line`]
 /// 行解析逻辑；对同一完整文件调用本函数取 `offset=0` 与全量
 /// [`FileEvidenceStore::entries()`] 的结果在语义上一致。
+///
+/// # Errors
+///
+/// 当文件打开、加锁、读取或任意行的行协议解析失败时，返回对应的 [`EvidenceError`]。
 pub fn read_entries_page(
     path: impl AsRef<Path>,
     offset: u64,
@@ -196,6 +207,10 @@ pub fn read_entries_page(
 
 impl FileEvidenceStore {
     /// 打开或创建本地 Evidence 行协议文件。
+    ///
+    /// # Errors
+    ///
+    /// 当目录/文件 I/O 失败、锁被占用、已有行格式无效或序号不严格递增时，返回对应的 [`EvidenceError`]。
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, EvidenceError> {
         Self::open_inner(path, None)
     }
@@ -245,10 +260,12 @@ impl FileEvidenceStore {
                 }
                 Err(_) if i == lines.len() - 1 && !entries.is_empty() => {
                     // 尾行半写损坏：计算最后完整行结尾的字节偏移，截断文件后继续启动。
-                    let truncate_at: u64 = lines[..i]
-                        .iter()
-                        .map(|l| (l.len() + 1) as u64) // +1 for '\n'
-                        .sum();
+                    let truncate_at = lines[..i].iter().try_fold(0u64, |acc, l| {
+                        let line_bytes = u64::try_from(l.len().saturating_add(1))
+                            .map_err(|_| EvidenceError::InvalidWire("截断偏移溢出".into()))?;
+                        acc.checked_add(line_bytes)
+                            .ok_or_else(|| EvidenceError::InvalidWire("截断偏移溢出".into()))
+                    })?;
                     file.set_len(truncate_at)
                         .map_err(EvidenceError::Durability)?;
                     truncated_on_open = true;
@@ -277,10 +294,10 @@ impl FileEvidenceStore {
         &self.path
     }
 
-    /// open() 时是否因尾行半写损坏而截断恢复。
+    /// `open()` 时是否因尾行半写损坏而截断恢复。
     ///
     /// 返回 `true` 表示上次写入在追加过程中断电/崩溃，导致最后一行不完整；
-    /// open() 已将文件截断至最后一个完整行，此前缀数据完整可用。
+    /// `open()` 已将文件截断至最后一个完整行，此前缀数据完整可用。
     /// 调用方可据此记录 warning 或触发运维检查。
     #[must_use]
     pub fn was_truncated_on_open(&self) -> bool {
@@ -292,6 +309,10 @@ impl FileEvidenceStore {
     /// 每次调用都会全量 clone 内部 `Vec`；对于条目数很大的审计文件，建议改用
     /// [`EvidenceReader`](crate::EvidenceReader) 的 `len`/`get`/`find_by_record`
     /// 方法，这些方法不执行全量 clone。
+    ///
+    /// # Errors
+    ///
+    /// 当内部状态锁中毒时返回 [`EvidenceError::LockPoisoned`]。
     pub fn entries(&self) -> Result<Vec<AppendReceipt>, EvidenceError> {
         self.state
             .lock()
@@ -300,6 +321,10 @@ impl FileEvidenceStore {
     }
 
     /// 返回已校验条目数量（不执行全量 clone）。
+    ///
+    /// # Errors
+    ///
+    /// 当内部状态锁中毒时返回 [`EvidenceError::LockPoisoned`]。
     pub fn entry_count(&self) -> Result<usize, EvidenceError> {
         self.state
             .lock()
@@ -459,6 +484,7 @@ mod tests {
     use super::{file_identity, FileEvidenceStore, FileProcessLock};
     use crate::{sha256_hex, EvidenceError, EvidenceRecord, EvidenceStore};
     use std::fs::OpenOptions;
+    use std::io::Write;
     use std::process::Command;
     use std::sync::{Arc, Barrier};
     use std::thread;
@@ -724,7 +750,6 @@ mod tests {
                 .open(&path)
                 .expect("open for corruption");
             // 半行：缺少末尾字段，不含换行
-            use std::io::Write;
             file.write_all(b"3\tevidence-record/v1|corrupt|v1|s|batch|digest|")
                 .expect("write corrupt");
             file.flush().expect("flush");
@@ -770,7 +795,6 @@ mod tests {
                 .truncate(true)
                 .open(&path)
                 .expect("open for rewrite");
-            use std::io::Write;
             file.write_all(original.as_bytes()).expect("write line 1");
             // 损坏的中间行：字段数不足
             file.write_all(b"2\tbroken\n").expect("write corrupt mid");
@@ -950,6 +974,10 @@ mod tests {
         let rest: Vec<_> = iter.collect();
         assert_eq!(rest.len(), 7, "剩余 7 条");
         // 总计 = 手动消费的 5 + collect 到的 7
-        assert_eq!(after_five + rest.len() as u64, 12, "最终总计数应为 12");
+        assert_eq!(
+            after_five + u64::try_from(rest.len()).expect("len 不应超出 u64"),
+            12,
+            "最终总计数应为 12"
+        );
     }
 }

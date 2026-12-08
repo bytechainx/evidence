@@ -1,7 +1,7 @@
 //! B2：受保护签名 + 审批回读。
 //!
 //! 签名密钥经 [`SigningKey`] 注入：测试用 [`TestSigningKey`]（确定性 sha256
-//! test scheme，**禁止用于生产**）；生产密钥 provider 契约见 CONTRACT_GAP
+//! test scheme，**禁止用于生产**）；生产密钥 provider 契约见 `CONTRACT_GAP`
 //! （ops/sre 密钥设施，未决）。
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,7 +10,7 @@ use crate::{sha256_hex, EvidenceError};
 
 /// 签名密钥注入点。
 ///
-/// 生产密钥 provider 契约见 CONTRACT_GAP（依赖 ops/sre 密钥设施，未决）；
+/// 生产密钥 provider 契约见 `CONTRACT_GAP`（依赖 ops/sre 密钥设施，未决）；
 /// 本 crate 当前仅提供 [`TestSigningKey`]。
 pub trait SigningKey: Send + Sync {
     /// 用于签名材料的密钥字节。
@@ -21,7 +21,7 @@ pub trait SigningKey: Send + Sync {
 ///
 /// 仅在 `#[cfg(test)]` 或启用 `test-signing-key` feature 时编译。
 /// 生产构建中不可用，防止 `strings` 等工具从发布二进制提取硬编码密钥。
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 #[cfg(any(test, feature = "test-signing-key"))]
 pub struct TestSigningKey;
 
@@ -34,6 +34,7 @@ impl SigningKey for TestSigningKey {
 
 /// 受保护签名角色。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SignatureRole {
     /// 证据所有者签名。
     Owner,
@@ -88,6 +89,10 @@ impl ProtectedSignature {
 }
 
 /// 用注入的密钥对 canonical payload 生成签名。
+///
+/// # Errors
+///
+/// 当 `signer_id` 为空或系统时钟不可用时，返回对应的 [`EvidenceError`]。
 pub fn sign_canonical(
     key: &impl SigningKey,
     role: SignatureRole,
@@ -110,6 +115,10 @@ pub fn sign_canonical(
 }
 
 /// 用注入的密钥校验 canonical payload 与受保护签名是否匹配。
+///
+/// # Errors
+///
+/// 当签名者标识为空或签名摘要不匹配时，返回对应的 [`EvidenceError`]。
 pub fn verify_canonical(
     key: &impl SigningKey,
     sig: &ProtectedSignature,
@@ -135,6 +144,10 @@ pub fn verify_canonical(
 ///
 /// 状态机 `signed → approved`：Owner 先签（`role=Owner`），Reviewer 再批
 /// （`role=Reviewer`）；回读时两者均须通过 [`verify_canonical`]。
+///
+/// # Errors
+///
+/// 当签名角色不符合 `Owner`/`Reviewer` 约定或任一签名校验失败时，返回对应的 [`EvidenceError`]。
 pub fn verify_approval(
     key: &impl SigningKey,
     owner: &ProtectedSignature,
@@ -166,10 +179,11 @@ fn compute_signature(
 }
 
 fn current_time_ms() -> Result<u64, EvidenceError> {
-    SystemTime::now()
+    let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .map_err(|error| EvidenceError::InvalidWire(format!("系统时钟无效：{error}")))
+        .map_err(|error| EvidenceError::InvalidWire(format!("系统时钟无效：{error}")))?;
+    u64::try_from(duration.as_millis())
+        .map_err(|_| EvidenceError::InvalidWire("系统时钟毫秒数超出 u64 范围".into()))
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use crate::sign::ProtectedSignature;
 #[cfg(any(test, feature = "test-signing-key"))]
 use crate::sign::{sign_canonical, verify_canonical, SignatureRole, TestSigningKey};
 #[cfg(any(test, feature = "test-signing-key"))]
-use crate::{validate_commit, validate_component, validate_digest, EvidenceError};
+use crate::{validate_commit, validate_component, validate_digest, CommaPolicy, EvidenceError};
 
 /// B3 不可变 binding 的行协议 schema 标识。
 pub const IMMUTABLE_BINDING_SCHEMA: &str = "evidence-immutable-binding/v1";
@@ -30,6 +30,11 @@ impl ImmutableBinding {
     /// 创建并签名：Owner 签名覆盖 canonical 内容。
     ///
     /// 仅在 `#[cfg(test)]` 或启用 `test-signing-key` feature 时可用。
+    ///
+    /// # Errors
+    ///
+    /// 当 `source_commit`、`schema`、`environment`、`artifact_digest` 校验失败，
+    /// 或签名过程返回错误时，返回对应的 [`EvidenceError`]。
     #[cfg(any(test, feature = "test-signing-key"))]
     pub fn sign(
         owner_id: impl Into<String>,
@@ -43,8 +48,8 @@ impl ImmutableBinding {
         let environment = environment.into();
         let artifact_digest = artifact_digest.into();
         validate_commit("source_commit", &source_commit)?;
-        validate_component("schema", &schema, false)?;
-        validate_component("environment", &environment, false)?;
+        validate_component("schema", &schema, CommaPolicy::Allowed)?;
+        validate_component("environment", &environment, CommaPolicy::Allowed)?;
         validate_digest("artifact_digest", &artifact_digest)?;
         let payload =
             Self::canonical_payload(&source_commit, &schema, &environment, &artifact_digest);
@@ -73,6 +78,10 @@ impl ImmutableBinding {
     /// 独立验证：签名与摘要一致性。篡改任一字段或签名均失败。
     ///
     /// 仅在 `#[cfg(test)]` 或启用 `test-signing-key` feature 时可用。
+    ///
+    /// # Errors
+    ///
+    /// 当签名者标识为空或签名与 canonical 内容不匹配时，返回对应的 [`EvidenceError`]。
     #[cfg(any(test, feature = "test-signing-key"))]
     pub fn verify(&self) -> Result<(), EvidenceError> {
         let payload = self.canonical_bytes();
@@ -125,6 +134,10 @@ impl ImmutableBinding {
 /// 独立 verifier（B3 语义：非 Agent 自报，独立验证 binding 签名与摘要）。
 ///
 /// 仅在 `#[cfg(test)]` 或启用 `test-signing-key` feature 时可用。
+///
+/// # Errors
+///
+/// 当 [`ImmutableBinding::verify`] 校验失败时，返回对应的 [`EvidenceError`]。
 #[cfg(any(test, feature = "test-signing-key"))]
 pub fn verify_binding(binding: &ImmutableBinding) -> Result<(), EvidenceError> {
     binding.verify()

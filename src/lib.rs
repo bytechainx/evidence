@@ -140,7 +140,9 @@ pub use sign::{
 pub use wire::{parse_line, sha256_hex};
 // 行协议的序列化与字段校验原语：`src/file.rs` 与其它模块按 `crate::<name>` 复用，
 // 故在此以 `pub(crate)` 转出，保持这些 crate 内部路径与拆分前一致。
-pub(crate) use wire::{receipt_line, validate_commit, validate_component, validate_digest};
+pub(crate) use wire::{
+    receipt_line, validate_commit, validate_component, validate_digest, CommaPolicy,
+};
 
 /// 一条与领域无关的决策证据。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,6 +163,11 @@ pub struct EvidenceRecord {
 
 impl EvidenceRecord {
     /// 创建并校验一条 Evidence 记录。
+    ///
+    /// # Errors
+    ///
+    /// 当任一必填字段为空、包含行协议保留字符、`raw_batch_ids` 为空或
+    /// `result_digest` 不是 64 位十六进制 SHA-256 文本时，返回对应的 [`EvidenceError`]。
     pub fn new(
         event: impl Into<String>,
         code_version: impl Into<String>,
@@ -202,15 +209,15 @@ impl EvidenceRecord {
     }
 
     fn validate(&self) -> Result<(), EvidenceError> {
-        validate_component("event", &self.event, false)?;
-        validate_component("code_version", &self.code_version, false)?;
-        validate_component("input_snapshot", &self.input_snapshot, false)?;
-        validate_component("outcome", &self.outcome, false)?;
+        validate_component("event", &self.event, CommaPolicy::Allowed)?;
+        validate_component("code_version", &self.code_version, CommaPolicy::Allowed)?;
+        validate_component("input_snapshot", &self.input_snapshot, CommaPolicy::Allowed)?;
+        validate_component("outcome", &self.outcome, CommaPolicy::Allowed)?;
         if self.raw_batch_ids.is_empty() {
             return Err(EvidenceError::EmptyField("raw_batch_ids"));
         }
         for batch_id in &self.raw_batch_ids {
-            validate_component("raw_batch_id", batch_id, true)?;
+            validate_component("raw_batch_id", batch_id, CommaPolicy::Reserved)?;
         }
         validate_digest("result_digest", &self.result_digest)
     }
@@ -231,6 +238,11 @@ pub struct ReceiptBinding {
 
 impl ReceiptBinding {
     /// 创建并校验 B1 receipt 绑定。
+    ///
+    /// # Errors
+    ///
+    /// 当 `source_commit` 非 40 位十六进制、`environment` 校验失败或
+    /// `artifact_digest` 非 64 位十六进制时，返回对应的 [`EvidenceError`]。
     pub fn new(
         source_commit: impl Into<String>,
         environment: impl Into<String>,
@@ -256,17 +268,21 @@ impl ReceiptBinding {
 
     fn validate(&self) -> Result<(), EvidenceError> {
         validate_commit("source_commit", &self.source_commit)?;
-        validate_component("environment", &self.environment, false)?;
+        validate_component("environment", &self.environment, CommaPolicy::Allowed)?;
         validate_digest("artifact_digest", &self.artifact_digest)
     }
 }
 
 /// 根据 `(相对路径, SHA-256)` 列表计算确定性 artifact 摘要。
+///
+/// # Errors
+///
+/// 当任一路径为空或包含保留字符，或摘要非 64 位十六进制时，返回对应的 [`EvidenceError`]。
 pub fn artifact_manifest_digest(mut artifacts: Vec<(&str, &str)>) -> Result<String, EvidenceError> {
     artifacts.sort_by_key(|(path, _)| *path);
     let mut payload = String::new();
     for (path, digest) in artifacts {
-        validate_component("artifact_path", path, false)?;
+        validate_component("artifact_path", path, CommaPolicy::Allowed)?;
         validate_digest("artifact_sha256", digest)?;
         payload.push_str(path);
         payload.push('\t');
@@ -305,6 +321,7 @@ pub struct ResultUnknownReceipt {
 
 /// Evidence 追加的可判定结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EvidenceAppendOutcome {
     /// 本次请求已确认插入一条新记录。
     Appended(AppendReceipt),
@@ -316,6 +333,7 @@ pub enum EvidenceAppendOutcome {
 
 /// Evidence store 提供的持久性能力。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EvidenceDurability {
     /// 仅进程内保存，进程退出后不可恢复。
     Volatile,
@@ -333,16 +351,28 @@ pub trait EvidenceStore: Send + Sync {
     }
 
     /// 追加一条已经校验的 Evidence 记录。
+    ///
+    /// # Errors
+    ///
+    /// 当记录校验失败、存储已关闭、锁中毒或持久化失败时，返回对应的 [`EvidenceError`]。
     fn append(&self, record: &EvidenceRecord) -> Result<AppendReceipt, EvidenceError>;
 
     /// 以规范化记录作为幂等键追加 Evidence。
     ///
     /// 未实现该能力的适配器默认拒绝调用，避免调用方把普通追加误认为可重试。
+    ///
+    /// # Errors
+    ///
+    /// 当适配器不支持幂等追加，或追加校验、加锁、持久化失败时，返回对应的 [`EvidenceError`]。
     fn append_idempotent(&self, _record: &EvidenceRecord) -> Result<AppendReceipt, EvidenceError> {
         Err(EvidenceError::IdempotencyUnsupported)
     }
 
     /// 追加 Evidence 并写入 B1 receipt 绑定（commit / environment / artifact 摘要）。
+    ///
+    /// # Errors
+    ///
+    /// 当适配器不支持 receipt 绑定，或记录/绑定校验、持久化失败时，返回对应的 [`EvidenceError`]。
     fn append_with_binding(
         &self,
         _record: &EvidenceRecord,
@@ -352,6 +382,11 @@ pub trait EvidenceStore: Send + Sync {
     }
 
     /// 幂等追加并写入 B1 receipt 绑定。
+    ///
+    /// # Errors
+    ///
+    /// 当适配器不支持 receipt 绑定、已有记录绑定冲突，或校验/持久化失败时，
+    /// 返回对应的 [`EvidenceError`]。
     fn append_idempotent_with_binding(
         &self,
         _record: &EvidenceRecord,

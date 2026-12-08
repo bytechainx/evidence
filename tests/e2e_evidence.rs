@@ -184,7 +184,7 @@ mod cover {
     }
 
     /// 登记一次真实执行。清单外的 `(类别, id)` 立即 panic，防止调用点与清单漂移。
-    pub fn hit(kind: &'static str, id: &'static str) {
+    pub(super) fn hit(kind: &'static str, id: &'static str) {
         assert!(
             super::E2E_MANIFEST
                 .iter()
@@ -195,7 +195,7 @@ mod cover {
     }
 
     /// 已登记的执行集合（收尾断言用）。
-    pub fn executed() -> BTreeSet<(&'static str, &'static str)> {
+    pub(super) fn executed() -> BTreeSet<(&'static str, &'static str)> {
         log().lock().expect("覆盖登记表锁中毒").clone()
     }
 }
@@ -359,15 +359,19 @@ fn phase_record_and_binding() {
         "accepted",
     )
     .expect("合法记录构造必须成功");
-    assert_eq!(record.event, "unit-a");
-    assert_eq!(record.code_version, "0.2.0");
-    assert_eq!(record.input_snapshot.len(), 64);
-    assert_eq!(record.raw_batch_ids.len(), 1);
-    assert_eq!(record.result_digest.len(), 64);
-    assert_eq!(record.outcome, "accepted");
+    assert_eq!(record.event, "unit-a", "事件类型应为 unit-a");
+    assert_eq!(record.code_version, "0.2.0", "代码版本应为 0.2.0");
+    assert_eq!(record.input_snapshot.len(), 64, "输入快照摘要长度应为 64");
+    assert_eq!(record.raw_batch_ids.len(), 1, "原始批次数量应为 1");
+    assert_eq!(record.result_digest.len(), 64, "结果摘要长度应为 64");
+    assert_eq!(record.outcome, "accepted", "结果状态应为 accepted");
     let line = record.canonical_line();
     assert!(line.starts_with(RECORD_SCHEMA), "规范行必须带 schema 前缀");
-    assert_eq!(record.canonical_bytes(), line.clone().into_bytes());
+    assert_eq!(
+        record.canonical_bytes(),
+        line.into_bytes(),
+        "规范字节应与规范行一致"
+    );
 
     hit("type", "ReceiptBinding");
     hit("fn", "ReceiptBinding::new");
@@ -379,16 +383,26 @@ fn phase_record_and_binding() {
 
     let binding = ReceiptBinding::new(commit("commit"), "development", digest("artifact"))
         .expect("合法绑定构造必须成功");
-    assert_eq!(binding.source_commit.len(), 40);
-    assert_eq!(binding.environment, "development");
-    assert_eq!(binding.artifact_digest.len(), 64);
-    assert!(binding.canonical_line().starts_with(BINDING_SCHEMA));
+    assert_eq!(binding.source_commit.len(), 40, "commit 长度应为 40");
+    assert_eq!(
+        binding.environment, "development",
+        "运行环境应为 development"
+    );
+    assert_eq!(
+        binding.artifact_digest.len(),
+        64,
+        "artifact 摘要长度应为 64"
+    );
+    assert!(
+        binding.canonical_line().starts_with(BINDING_SCHEMA),
+        "绑定规范行必须带 schema 前缀"
+    );
 
     hit("fn", "artifact_manifest_digest");
     let artifact = digest("artifact");
     let manifest =
         artifact_manifest_digest(vec![("a.txt", artifact.as_str())]).expect("清单摘要必须成功");
-    assert_eq!(manifest.len(), 64);
+    assert_eq!(manifest.len(), 64, "清单摘要长度应为 64");
 }
 
 /// 签名：签发 → 单签校验 → 审批双签校验。
@@ -396,7 +410,11 @@ fn phase_signing() {
     hit("type", "SigningKey");
     hit("fn", "SigningKey::key_material");
     let key = TestKey(b"e2e-key-material".to_vec());
-    assert_eq!(key.key_material(), b"e2e-key-material");
+    assert_eq!(
+        key.key_material(),
+        b"e2e-key-material",
+        "密钥材料应原样返回"
+    );
 
     hit("type", "SignatureRole");
     hit("variant", "SignatureRole::Owner");
@@ -413,15 +431,21 @@ fn phase_signing() {
     let payload = b"e2e-payload";
     let owner =
         sign_canonical(&key, SignatureRole::Owner, "owner-1", payload).expect("Owner 签名必须成功");
-    assert_eq!(owner.signer_id(), "owner-1");
-    assert!(!owner.signature_hex().is_empty());
-    assert!(owner.signed_at_ms() > 0);
-    assert!(matches!(owner.role(), SignatureRole::Owner));
+    assert_eq!(owner.signer_id(), "owner-1", "Owner 签名者标识应匹配");
+    assert_ne!(owner.signature_hex(), "", "签名摘要不应为空");
+    assert!(owner.signed_at_ms() > 0, "签名时间戳应大于 0");
+    assert!(
+        matches!(owner.role(), SignatureRole::Owner),
+        "Owner 角色应匹配"
+    );
     verify_canonical(&key, &owner, payload).expect("单签校验必须成功");
 
     let reviewer = sign_canonical(&key, SignatureRole::Reviewer, "reviewer-1", payload)
         .expect("Reviewer 签名必须成功");
-    assert!(matches!(reviewer.role(), SignatureRole::Reviewer));
+    assert!(
+        matches!(reviewer.role(), SignatureRole::Reviewer),
+        "Reviewer 角色应匹配"
+    );
     verify_approval(&key, &owner, &reviewer, payload).expect("审批双签校验必须成功");
 }
 
@@ -443,10 +467,10 @@ fn phase_lineage() {
         "2026-10-09T00:00:00Z",
     )
     .expect("合法血缘构造必须成功");
-    assert_eq!(lineage.provider_request_id(), "req-1");
-    assert_eq!(lineage.raw_sha256(), raw);
-    assert_eq!(lineage.lineage(), "binance/um/1m");
-    assert_eq!(lineage.pit(), "2026-10-09T00:00:00Z");
+    assert_eq!(lineage.provider_request_id(), "req-1", "请求标识应匹配");
+    assert_eq!(lineage.raw_sha256(), raw, "原始摘要应匹配");
+    assert_eq!(lineage.lineage(), "binance/um/1m", "血缘标识应匹配");
+    assert_eq!(lineage.pit(), "2026-10-09T00:00:00Z", "PIT 时间应匹配");
     verify_lineage(&lineage).expect("血缘校验必须成功");
 
     hit("type", "DecisionComposition");
@@ -468,9 +492,13 @@ fn phase_lineage() {
         Some("record-ref-1".to_owned()),
     )
     .expect("合法组合构造必须成功");
-    assert_eq!(composition.decision_id(), "decision-1");
-    assert_eq!(composition.composition().len(), 1);
-    assert_eq!(composition.record_ref(), Some("record-ref-1"));
+    assert_eq!(composition.decision_id(), "decision-1", "决策标识应匹配");
+    assert_eq!(composition.composition().len(), 1, "组合应含 1 条血缘绑定");
+    assert_eq!(
+        composition.record_ref(),
+        Some("record-ref-1"),
+        "外部记录引用应匹配"
+    );
     verify_composition(&composition).expect("组合校验必须成功");
 }
 
@@ -496,7 +524,10 @@ async fn phase_memory_store() {
     hit("field", "AppendReceipt::binding");
 
     let store = MemoryEvidenceStore::new();
-    assert!(store.is_empty().expect("is_empty 必须成功"));
+    assert!(
+        store.is_empty().expect("is_empty 必须成功"),
+        "新内存存储应为空"
+    );
     let record = EvidenceRecord::new(
         "memory-a",
         "0.2.0",
@@ -512,12 +543,12 @@ async fn phase_memory_store() {
     let bound = raw_record("memory-bound");
     let first = EvidenceStore::append(&store, &record).expect("append 必须成功");
     assert!(first.seq >= 1, "追加序号必须从 1 起");
-    assert!(first.binding.is_none());
-    assert_eq!(first.record.event, "memory-a");
+    assert!(first.binding.is_none(), "无绑定追加的 binding 应为 None");
+    assert_eq!(first.record.event, "memory-a", "回执记录事件名应匹配");
 
     let with_binding = EvidenceStore::append_with_binding(&store, &bound, &binding)
         .expect("append_with_binding 必须成功");
-    assert!(with_binding.binding.is_some());
+    assert!(with_binding.binding.is_some(), "带绑定追加应回传 binding");
 
     let replayed =
         EvidenceStore::append_idempotent(&store, &record).expect("append_idempotent 必须成功");
@@ -525,16 +556,32 @@ async fn phase_memory_store() {
 
     let replayed_bound = EvidenceStore::append_idempotent_with_binding(&store, &bound, &binding)
         .expect("append_idempotent_with_binding 必须成功");
-    assert!(replayed_bound.binding.is_some());
+    assert!(
+        replayed_bound.binding.is_some(),
+        "带绑定幂等重放应回传 binding"
+    );
 
-    assert_eq!(store.len().expect("len 必须成功"), 2);
-    assert!(!store.is_empty().expect("is_empty 必须成功"));
-    assert!(store.get(1).expect("get 必须成功").is_some());
-    assert_eq!(store.entries().expect("entries 必须成功").len(), 2);
-    assert!(store
-        .find_by_record(&record)
-        .expect("find_by_record 必须成功")
-        .is_some());
+    assert_eq!(store.len().expect("len 必须成功"), 2, "存储应含 2 条记录");
+    assert!(
+        !store.is_empty().expect("is_empty 必须成功"),
+        "追加后存储不应为空"
+    );
+    assert!(
+        store.get(1).expect("get 必须成功").is_some(),
+        "序号 1 的记录应存在"
+    );
+    assert_eq!(
+        store.entries().expect("entries 必须成功").len(),
+        2,
+        "快照应含 2 条记录"
+    );
+    assert!(
+        store
+            .find_by_record(&record)
+            .expect("find_by_record 必须成功")
+            .is_some(),
+        "按记录检索应命中"
+    );
 
     hit("type", "EvidenceDurability");
     hit("variant", "EvidenceDurability::Volatile");
@@ -566,10 +613,10 @@ async fn phase_memory_store() {
         EvidenceStore::append(&store, &raw_record("memory-replay-probe"))
             .expect("探针追加必须成功"),
     );
-    assert!(matches!(
-        replay_probe,
-        EvidenceAppendOutcome::IdempotentReplay(_)
-    ));
+    assert!(
+        matches!(replay_probe, EvidenceAppendOutcome::IdempotentReplay(_)),
+        "探针结果应为 IdempotentReplay"
+    );
 
     let async_store = MemoryEvidenceStore::new();
     let async_record = EvidenceRecord::new(
@@ -592,7 +639,7 @@ async fn phase_memory_store() {
         .expect("outcome 追加必须成功")
     {
         EvidenceAppendOutcome::Appended(receipt) => {
-            assert!(receipt.seq >= 1, "追加序号必须从 1 起")
+            assert!(receipt.seq >= 1, "追加序号必须从 1 起");
         }
         other => panic!("首次追加必须判为 Appended，实际 {other:?}"),
     }
@@ -603,7 +650,7 @@ async fn phase_memory_store() {
     {
         EvidenceAppendOutcome::Appended(receipt)
         | EvidenceAppendOutcome::IdempotentReplay(receipt) => {
-            assert!(receipt.seq >= 1, "追加必须回传真实序号")
+            assert!(receipt.seq >= 1, "追加必须回传真实序号");
         }
         other => panic!("未预期的追加结果 {other:?}"),
     }
@@ -614,7 +661,7 @@ async fn phase_memory_store() {
     {
         EvidenceAppendOutcome::Appended(receipt)
         | EvidenceAppendOutcome::IdempotentReplay(receipt) => {
-            assert!(receipt.binding.is_some(), "带绑定追加必须回传绑定")
+            assert!(receipt.binding.is_some(), "带绑定追加必须回传绑定");
         }
         other => panic!("应判为重放，实际 {other:?}"),
     }
@@ -674,7 +721,8 @@ fn phase_file_store() {
     let store = FileEvidenceStore::open(&path).expect("文件存储必须可打开");
     assert_eq!(
         store.path(),
-        std::fs::canonicalize(&path).expect("路径必须可规范化")
+        std::fs::canonicalize(&path).expect("路径必须可规范化"),
+        "store 路径应等于规范化文件路径"
     );
     assert!(!store.was_truncated_on_open(), "全新文件不应触发截断标记");
 
@@ -691,8 +739,16 @@ fn phase_file_store() {
         .expect("绑定构造必须成功");
     EvidenceStore::append_with_binding(&store, &record, &binding).expect("文件追加必须成功");
 
-    assert_eq!(store.entry_count().expect("entry_count 必须成功"), 1);
-    assert_eq!(store.entries().expect("entries 必须成功").len(), 1);
+    assert_eq!(
+        store.entry_count().expect("entry_count 必须成功"),
+        1,
+        "文件条目计数应为 1"
+    );
+    assert_eq!(
+        store.entries().expect("entries 必须成功").len(),
+        1,
+        "文件快照应含 1 条记录"
+    );
 
     // 同一路径独占打开：迭代器与分页读取必须在 store 释放后进行。
     drop(store);
@@ -700,23 +756,25 @@ fn phase_file_store() {
     let mut iter = FileEvidenceIter::open(&path).expect("迭代器必须可打开");
     for item in &mut iter {
         let receipt: AppendReceipt = item.expect("迭代项必须可解析");
-        assert_eq!(receipt.record.event, "file-a");
+        assert_eq!(receipt.record.event, "file-a", "迭代项事件名应匹配");
     }
     assert_eq!(iter.parsed_count(), 1, "迭代必须只解析出一条");
 
     drop(iter);
 
     let page = read_entries_page(&path, 0, 10).expect("分页读取必须成功");
-    assert_eq!(page.len(), 1);
-    assert!(read_entries_page(&path, 5, 10)
-        .expect("越界分页必须成功")
-        .is_empty());
+    assert_eq!(page.len(), 1, "首页应返回 1 条记录");
+    assert_eq!(
+        read_entries_page(&path, 5, 10).expect("越界分页必须成功"),
+        Vec::new(),
+        "越界分页应返回空集合"
+    );
 
     let raw = std::fs::read_to_string(&path).expect("文件必须可读");
     let first_line = raw.lines().next().expect("至少一行");
     let parsed = parse_line(first_line).expect("落盘行必须可重新解析");
-    assert_eq!(parsed.record.event, "file-a");
-    assert!(parsed.binding.is_some());
+    assert_eq!(parsed.record.event, "file-a", "解析记录事件名应匹配");
+    assert!(parsed.binding.is_some(), "解析记录应包含绑定");
 
     hit("type", "ImmutableBinding");
     hit("fn", "ImmutableBinding::canonical_bytes");
@@ -735,12 +793,36 @@ fn phase_file_store() {
         digest("artifact"),
     )
     .expect("不可变绑定签发必须成功");
-    assert_eq!(immutable.source_commit().len(), 40);
-    assert_eq!(immutable.schema(), IMMUTABLE_BINDING_SCHEMA);
-    assert_eq!(immutable.environment(), "development");
-    assert_eq!(immutable.artifact_digest().len(), 64);
-    assert_eq!(immutable.owner_signature().signer_id(), "owner-1");
-    assert!(!immutable.canonical_bytes().is_empty());
+    assert_eq!(
+        immutable.source_commit().len(),
+        40,
+        "不可变绑定 commit 长度应为 40"
+    );
+    assert_eq!(
+        immutable.schema(),
+        IMMUTABLE_BINDING_SCHEMA,
+        "不可变绑定 schema 应匹配"
+    );
+    assert_eq!(
+        immutable.environment(),
+        "development",
+        "不可变绑定运行环境应匹配"
+    );
+    assert_eq!(
+        immutable.artifact_digest().len(),
+        64,
+        "不可变绑定 artifact 摘要长度应为 64"
+    );
+    assert_eq!(
+        immutable.owner_signature().signer_id(),
+        "owner-1",
+        "不可变绑定签名者应匹配"
+    );
+    assert_ne!(
+        immutable.canonical_bytes().len(),
+        0,
+        "不可变绑定规范字节不应为空"
+    );
 
     hit("type", "ResultUnknownReceipt");
     hit("variant", "EvidenceAppendOutcome::ResultUnknown");
@@ -754,17 +836,15 @@ fn phase_file_store() {
         record: raw_record("file-b"),
         record_key: "file-b".to_owned(),
     };
-    assert_eq!(unknown.operation, "append");
-    assert_eq!(unknown.reason, "transport reset");
-    assert_eq!(unknown.record.event, "file-b");
-    assert_eq!(unknown.record_key, "file-b");
+    assert_eq!(unknown.operation, "append", "未知回执操作名应匹配");
+    assert_eq!(unknown.reason, "transport reset", "未知回执原因应匹配");
+    assert_eq!(unknown.record.event, "file-b", "未知回执记录事件名应匹配");
+    assert_eq!(unknown.record_key, "file-b", "未知回执记录键应匹配");
     let outcome = EvidenceAppendOutcome::ResultUnknown(unknown);
-    assert!(matches!(outcome, EvidenceAppendOutcome::ResultUnknown(_)));
-}
-
-/// `EvidenceResult` 别名可用（`type` 条目落地）。
-fn typed_result() -> EvidenceResult<usize> {
-    Ok(1)
+    assert!(
+        matches!(outcome, EvidenceAppendOutcome::ResultUnknown(_)),
+        "追加结果应为 ResultUnknown"
+    );
 }
 
 /// 单一驱动用例：保证阶段顺序与覆盖断言在同一个进程内完成。
@@ -778,6 +858,7 @@ async fn e2e_evidence_all_public_api() {
     phase_memory_store().await;
     phase_file_store();
     hit("type", "EvidenceResult");
-    assert_eq!(typed_result().expect("别名结果必须可用"), 1);
+    let typed: EvidenceResult<usize> = Ok(1);
+    assert!(matches!(typed, Ok(1)), "别名结果必须可用");
     assert_coverage_complete();
 }

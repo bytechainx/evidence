@@ -4,6 +4,8 @@
     clippy::panic,
     clippy::unreachable
 )]
+//! 查询与签名往返集成测试。
+
 use evidence::{
     sha256_hex, sign_canonical, verify_canonical, EvidenceReader, EvidenceRecord, EvidenceStore,
     FileEvidenceStore, MemoryEvidenceStore, SignatureRole, TestSigningKey,
@@ -29,10 +31,7 @@ fn memory_store_query_and_sign_roundtrip() {
     let receipt = store.append(&record).expect("append");
     assert_eq!(store.len().expect("len"), 1);
     assert_eq!(store.get(1).expect("get").expect("receipt"), receipt);
-    assert_eq!(
-        store.find_by_record(&record).expect("find"),
-        Some(receipt.clone())
-    );
+    assert_eq!(store.find_by_record(&record).expect("find"), Some(receipt));
     assert!(store.get(2).expect("missing seq").is_none());
 
     let payload = record.canonical_bytes();
