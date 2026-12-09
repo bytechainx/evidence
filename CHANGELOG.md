@@ -8,11 +8,28 @@
 
 ## [Unreleased]
 
-### 破坏性变更
+## [0.1.3] - 2026-12-09
 
-- MSRV 由 `1.71` 上调至 `1.77`：依赖链中的 `thiserror 2.0.21` 要求 rustc 1.77，
-  原声明值不可满足。同时入库 `Cargo.lock` 并新增 `deny.toml`（供应链可重现，
-  见组织基线 `R-SEC-009` / `R-DEP-005`）。
+### 修正
+
+- 修正已发布 `v0.1.2` 的变更记录归属，将原列于 `Unreleased` 且已包含在 `v0.1.2` 标签
+  （`b276b7ebb66bdfc0e79c78030ed098b3f56f834a`）中的 MSRV、公开 API 与文档变更归档至 `0.1.2`。
+- 严格化 `LineageBinding.pit` 的规范 `i64` Unix epoch 与 RFC 3339 公历校验（`40a2626`）。
+
+### 变更
+
+- 接入 `ohmyrust` 与 BeautifulRust clippy / lints 基线并清零告警，同步将 GitLab CI 模板收口至
+  `rust-v2.1.yml`（`acb6da5`、`8061570`）。
+
+## [0.1.2] - 2026-09-23
+
+### 说明
+
+- 2026-12-07 核对已发布标签 `v0.1.2`，其提交为
+  `b276b7ebb66bdfc0e79c78030ed098b3f56f834a`。下列原列于 `Unreleased` 的
+  MSRV、公开 API 与文档变更已包含在该标签中，现补记历史归属；本节原日期保留，
+  不作为标签的实际发布时间。
+- 本次归档不追改已发布标签，也不表示当时将破坏性变更列入 PATCH 符合版本规则。
 
 ### 新增
 
@@ -23,12 +40,11 @@
 
 ### 变更
 
-- `EvidenceError` 标记 `#[non_exhaustive]`：下游穷举 match 需加通配臂，新增变体不再视为 PATCH 兼容。
+- **破坏性变更**：MSRV 由 `1.71` 上调至 `1.77`：依赖链中的 `thiserror 2.0.21` 要求 rustc 1.77，
+  原声明值不可满足。同时入库 `Cargo.lock` 并新增 `deny.toml`（供应链可重现，
+  见组织基线 `R-SEC-009` / `R-DEP-005`）。
+- **破坏性变更**：`EvidenceError` 标记 `#[non_exhaustive]`：下游穷举 match 需加通配臂，新增变体不再视为 PATCH 兼容。
 - `FileProcessLock` 与 `pid_is_alive` 文档补充非 Linux 平台陈旧锁手动清理流程说明。
-
-## [0.1.2] - 2026-09-23
-
-### 变更
 
 - **内部结构改写（公开 API 与可观察契约均不变）**：按 `docs/module-rules.md` §5.5 的手法，
   把文件身份与跨进程 writer 锁从 `src/file.rs` 下沉为子模块 `src/file/lock.rs`
