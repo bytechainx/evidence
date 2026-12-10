@@ -1,6 +1,6 @@
 //! B2：受保护签名 + 审批回读。
 //!
-//! 签名密钥经 [`SigningKey`] 注入：测试用 [`TestSigningKey`]（确定性 sha256
+//! 签名密钥经 [`SigningKey`] 注入：测试用 `TestSigningKey`（确定性 sha256
 //! test scheme，**禁止用于生产**）；生产密钥 provider 契约见 `CONTRACT_GAP`
 //! （ops/sre 密钥设施，未决）。
 
@@ -11,7 +11,7 @@ use crate::{sha256_hex, EvidenceError};
 /// 签名密钥注入点。
 ///
 /// 生产密钥 provider 契约见 `CONTRACT_GAP`（依赖 ops/sre 密钥设施，未决）；
-/// 本 crate 当前仅提供 [`TestSigningKey`]。
+/// 本 crate 当前仅提供 `TestSigningKey`。
 pub trait SigningKey: Send + Sync {
     /// 用于签名材料的密钥字节。
     fn key_material(&self) -> &[u8];

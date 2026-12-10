@@ -2,7 +2,7 @@
 //!
 //! binding 绑定 commit/schema/environment/artifact 摘要，并携带 Owner 签名
 //! （B2 `sign_canonical` 产物）。字段私有 + 签名覆盖 canonical 内容，实现
-//! 不可变：篡改任一字段或签名均使 [`ImmutableBinding::verify`] 失败。
+//! 不可变：篡改任一字段或签名均使 `ImmutableBinding::verify` 失败。
 
 use crate::sign::ProtectedSignature;
 #[cfg(any(test, feature = "test-signing-key"))]
@@ -15,7 +15,7 @@ pub const IMMUTABLE_BINDING_SCHEMA: &str = "evidence-immutable-binding/v1";
 
 /// B3 不可变 binding。
 ///
-/// 字段私有，仅 [`ImmutableBinding::sign`] 可构造通过校验的实例；
+/// 字段私有，仅 `ImmutableBinding::sign` 可构造通过校验的实例；
 /// Owner 签名覆盖 canonical 内容，构成不可变保证。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImmutableBinding {
