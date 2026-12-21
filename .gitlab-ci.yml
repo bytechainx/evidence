@@ -30,3 +30,34 @@ supply-chain:
     - !reference [.credential-isolation-guard, script]
     - if ! [ -x /usr/local/bin/cargo-deny ]; then cargo install cargo-deny --locked; fi
     - cargo deny check
+
+project-governance-receipt:
+  stage: post
+  image: git.xhyperium.com:5050/xhyperium/workspace/base/node@sha256:375c154c0c06aee353ac55b3d35a3021e63a1d7d720bbdcf086b3e3b96f10df7
+  tags: [ci-fast]
+  interruptible: false
+  needs:
+    - job: subrepo-evidence-gate
+      artifacts: true
+    - job: rust-pilot-evidence-gate
+      artifacts: true
+    - job: rust-pilot-msrv
+      artifacts: true
+    - job: rust-verify-pilot
+      artifacts: true
+  rules:
+    - if: '$CI_PROJECT_ID == "7" && ($CI_COMMIT_BRANCH =~ /^candidate\/.+/ || $CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GIT_GOV_MAIN_AUDIT == "true"))'
+    - when: never
+  variables:
+    GIT_DEPTH: "0"
+    GOVERNANCE_EVIDENCE_INPUT_DIR: .
+    GOVERNANCE_EVIDENCE_OUTPUT_DIR: project-evidence
+  before_script:
+    - !reference [.credential-isolation-guard, script]
+  script:
+    - node scripts/emit-governance-receipt.mjs
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - project-evidence/
