@@ -74,20 +74,12 @@ impl FileProcessLock {
         let lock_path = Self::path_for(path, identity);
         // 最多重试一次：第一次创建失败时若陈旧锁可恢复，清理后重试。
         for attempt in 0..=1 {
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&lock_path)
-            {
+            match OpenOptions::new().write(true).create_new(true).open(&lock_path) {
                 Ok(mut file) => {
                     let owner = format!("pid={}\n", std::process::id());
-                    file.write_all(owner.as_bytes())
-                        .map_err(EvidenceError::Durability)?;
+                    file.write_all(owner.as_bytes()).map_err(EvidenceError::Durability)?;
                     file.sync_all().map_err(EvidenceError::Durability)?;
-                    return Ok(Self {
-                        path: Some(lock_path),
-                        _file: file,
-                    });
+                    return Ok(Self { path: Some(lock_path), _file: file });
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                     if attempt == 0 {
@@ -129,13 +121,8 @@ fn pid_is_alive(pid: u32) -> bool {
 /// 若持有者存活或无法解析返回 `Err(EvidenceError::PathAlreadyOpen)`。
 fn try_recover_stale_lock(lock_path: &Path) -> Result<(), EvidenceError> {
     let content = std::fs::read_to_string(lock_path).map_err(|_| EvidenceError::PathAlreadyOpen)?;
-    let pid_str = content
-        .strip_prefix("pid=")
-        .and_then(|rest| rest.lines().next())
-        .unwrap_or("");
-    let pid: u32 = pid_str
-        .parse()
-        .map_err(|_| EvidenceError::PathAlreadyOpen)?;
+    let pid_str = content.strip_prefix("pid=").and_then(|rest| rest.lines().next()).unwrap_or("");
+    let pid: u32 = pid_str.parse().map_err(|_| EvidenceError::PathAlreadyOpen)?;
     if pid == 0 {
         return Err(EvidenceError::PathAlreadyOpen);
     }

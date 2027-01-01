@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! evidence 热路径：MemoryEvidenceStore 追加。
 use std::hint::black_box;
 use std::time::Instant;
@@ -41,8 +36,5 @@ fn main() {
         let _ = black_box(receipt.seq);
     }
     let elapsed = start.elapsed();
-    println!(
-        "bench_evidence_append: iters={n} total={elapsed:?} per_iter={:?}",
-        elapsed / n
-    );
+    println!("bench_evidence_append: iters={n} total={elapsed:?} per_iter={:?}", elapsed / n);
 }

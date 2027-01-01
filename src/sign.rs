@@ -106,12 +106,7 @@ pub fn sign_canonical(
     let signed_at_ms = current_time_ms()?;
     let signature_hex =
         compute_signature(key.key_material(), role, &signer_id, signed_at_ms, payload);
-    Ok(ProtectedSignature {
-        role,
-        signer_id,
-        signature_hex,
-        signed_at_ms,
-    })
+    Ok(ProtectedSignature { role, signer_id, signature_hex, signed_at_ms })
 }
 
 /// 用注入的密钥校验 canonical payload 与受保护签名是否匹配。
@@ -127,13 +122,8 @@ pub fn verify_canonical(
     if sig.signer_id.is_empty() {
         return Err(EvidenceError::EmptySignerId);
     }
-    let expected = compute_signature(
-        key.key_material(),
-        sig.role,
-        &sig.signer_id,
-        sig.signed_at_ms,
-        payload,
-    );
+    let expected =
+        compute_signature(key.key_material(), sig.role, &sig.signer_id, sig.signed_at_ms, payload);
     if sig.signature_hex != expected {
         return Err(EvidenceError::SignatureInvalid);
     }

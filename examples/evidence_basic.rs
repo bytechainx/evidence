@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! 最小生产消费者路径：本地 durable 追加 + `ReceiptBinding`。
 //!
 //! ```bash
@@ -35,9 +30,7 @@ fn main() {
 
     let binding =
         ReceiptBinding::new(&source_commit, &profile, artifact_digest).expect("valid binding");
-    let receipt = store
-        .append_with_binding(&record, &binding)
-        .expect("append with binding");
+    let receipt = store.append_with_binding(&record, &binding).expect("append with binding");
 
     assert_eq!(receipt.seq, 1, "首条回执序号应为 1");
     assert!(receipt.binding.is_some(), "带绑定追加应返回 binding");

@@ -104,11 +104,7 @@ impl DecisionComposition {
         composition: Vec<LineageBinding>,
         record_ref: Option<String>,
     ) -> Result<Self, EvidenceError> {
-        let document = Self {
-            decision_id: decision_id.into(),
-            composition,
-            record_ref,
-        };
+        let document = Self { decision_id: decision_id.into(), composition, record_ref };
         verify_composition(&document)?;
         Ok(document)
     }
@@ -142,11 +138,7 @@ impl DecisionComposition {
 ///
 /// 当任一字段不满足结构性不变量时，返回对应的 [`EvidenceError`]。
 pub fn verify_lineage(binding: &LineageBinding) -> Result<(), EvidenceError> {
-    validate_component(
-        "provider_request_id",
-        &binding.provider_request_id,
-        CommaPolicy::Allowed,
-    )?;
+    validate_component("provider_request_id", &binding.provider_request_id, CommaPolicy::Allowed)?;
     validate_digest("raw_sha256", &binding.raw_sha256)?;
     validate_component("lineage", &binding.lineage, CommaPolicy::Allowed)?;
     validate_pit(&binding.pit)
@@ -159,11 +151,7 @@ pub fn verify_lineage(binding: &LineageBinding) -> Result<(), EvidenceError> {
 /// 当 `decision_id`、`record_ref` 或任一子绑定校验失败，或 `composition` 为空时，
 /// 返回对应的 [`EvidenceError`]。
 pub fn verify_composition(composition: &DecisionComposition) -> Result<(), EvidenceError> {
-    validate_component(
-        "decision_id",
-        &composition.decision_id,
-        CommaPolicy::Allowed,
-    )?;
+    validate_component("decision_id", &composition.decision_id, CommaPolicy::Allowed)?;
     if let Some(record_ref) = &composition.record_ref {
         validate_component("record_ref", record_ref, CommaPolicy::Allowed)?;
     }
@@ -366,13 +354,9 @@ mod tests {
 
     #[test]
     fn accepts_rfc3339_with_fraction_and_offset() {
-        let binding = LineageBinding::new(
-            REQUEST_ID,
-            raw_sha(),
-            LINEAGE,
-            "2026-08-27T12:34:56.123+08:00",
-        )
-        .expect("带小数秒与偏移的 RFC3339 有效");
+        let binding =
+            LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, "2026-08-27T12:34:56.123+08:00")
+                .expect("带小数秒与偏移的 RFC3339 有效");
         assert!(verify_lineage(&binding).is_ok());
     }
 
@@ -386,10 +370,7 @@ mod tests {
     #[test]
     fn rejects_empty_provider_request_id() {
         let result = LineageBinding::new("", raw_sha(), LINEAGE, PIT_RFC3339);
-        assert!(matches!(
-            result,
-            Err(EvidenceError::EmptyField("provider_request_id"))
-        ));
+        assert!(matches!(result, Err(EvidenceError::EmptyField("provider_request_id"))));
     }
 
     #[test]
@@ -407,20 +388,14 @@ mod tests {
     #[test]
     fn rejects_malformed_raw_sha256() {
         let result = LineageBinding::new(REQUEST_ID, "not-a-sha", LINEAGE, PIT_RFC3339);
-        assert!(matches!(
-            result,
-            Err(EvidenceError::InvalidDigest("raw_sha256"))
-        ));
+        assert!(matches!(result, Err(EvidenceError::InvalidDigest("raw_sha256"))));
     }
 
     #[test]
     fn rejects_short_raw_sha256() {
         // 长度不足 64 的十六进制摘要 → 拒绝。
         let result = LineageBinding::new(REQUEST_ID, "abcd", LINEAGE, PIT_RFC3339);
-        assert!(matches!(
-            result,
-            Err(EvidenceError::InvalidDigest("raw_sha256"))
-        ));
+        assert!(matches!(result, Err(EvidenceError::InvalidDigest("raw_sha256"))));
     }
 
     #[test]
@@ -446,10 +421,7 @@ mod tests {
         ];
         for pit in valid_epochs {
             let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
-            assert!(
-                result.is_ok(),
-                "合法 i64 epoch pit {pit} 应被接受：{result:?}"
-            );
+            assert!(result.is_ok(), "合法 i64 epoch pit {pit} 应被接受：{result:?}");
             if let Ok(binding) = result {
                 assert!(verify_lineage(&binding).is_ok(), "pit={pit}");
             }
@@ -500,10 +472,7 @@ mod tests {
         ];
         for pit in valid_timestamps {
             let result = LineageBinding::new(REQUEST_ID, raw_sha(), LINEAGE, pit);
-            assert!(
-                result.is_ok(),
-                "合法 RFC 3339 pit {pit} 应被接受：{result:?}"
-            );
+            assert!(result.is_ok(), "合法 RFC 3339 pit {pit} 应被接受：{result:?}");
             if let Ok(binding) = result {
                 assert!(verify_lineage(&binding).is_ok(), "pit={pit}");
             }
@@ -547,10 +516,7 @@ mod tests {
         // 构造后篡改 raw_sha256 → 独立 verify 拒绝（不信任构造结果）。
         let mut binding = sample_binding();
         binding.raw_sha256 = "tampered-sha-value".into();
-        assert!(matches!(
-            verify_lineage(&binding),
-            Err(EvidenceError::InvalidDigest(_))
-        ));
+        assert!(matches!(verify_lineage(&binding), Err(EvidenceError::InvalidDigest(_))));
     }
 
     #[test]
@@ -558,10 +524,7 @@ mod tests {
         // 构造后篡改 pit → 独立 verify 拒绝。
         let mut binding = sample_binding();
         binding.pit = "not-a-pit".into();
-        assert!(matches!(
-            verify_lineage(&binding),
-            Err(EvidenceError::LineageInvalid(_))
-        ));
+        assert!(matches!(verify_lineage(&binding), Err(EvidenceError::LineageInvalid(_))));
     }
 
     #[test]
@@ -588,10 +551,7 @@ mod tests {
         // 构造后篡改 lineage 为非法值（空串）→ 独立 verify 拒绝。
         let mut binding = sample_binding();
         binding.lineage.clear();
-        assert!(matches!(
-            verify_lineage(&binding),
-            Err(EvidenceError::EmptyField("lineage"))
-        ));
+        assert!(matches!(verify_lineage(&binding), Err(EvidenceError::EmptyField("lineage"))));
 
         // 篡改为含行协议保留字符的非法值 → 拒绝。
         let mut binding = sample_binding();
@@ -605,10 +565,7 @@ mod tests {
     #[test]
     fn composition_rejects_empty_bindings() {
         let result = DecisionComposition::new("decision-003", vec![], None);
-        assert!(matches!(
-            result,
-            Err(EvidenceError::EmptyField("composition"))
-        ));
+        assert!(matches!(result, Err(EvidenceError::EmptyField("composition"))));
     }
 
     #[test]
@@ -623,9 +580,6 @@ mod tests {
     #[test]
     fn composition_rejects_empty_decision_id() {
         let result = DecisionComposition::new("", vec![sample_binding()], None);
-        assert!(matches!(
-            result,
-            Err(EvidenceError::EmptyField("decision_id"))
-        ));
+        assert!(matches!(result, Err(EvidenceError::EmptyField("decision_id"))));
     }
 }

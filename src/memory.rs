@@ -69,11 +69,7 @@ impl EvidenceStore for MemoryEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: None,
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: None };
         state.next_seq = seq;
         state.entries.push(receipt.clone());
         Ok(receipt)
@@ -92,11 +88,7 @@ impl EvidenceStore for MemoryEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: None,
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: None };
         state.next_seq = seq;
         state.entries.push(receipt.clone());
         Ok(receipt)
@@ -117,11 +109,7 @@ impl EvidenceStore for MemoryEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: Some(binding.clone()),
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: Some(binding.clone()) };
         state.next_seq = seq;
         state.entries.push(receipt.clone());
         Ok(receipt)
@@ -145,11 +133,7 @@ impl EvidenceStore for MemoryEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: Some(binding.clone()),
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: Some(binding.clone()) };
         state.next_seq = seq;
         state.entries.push(receipt.clone());
         Ok(receipt)

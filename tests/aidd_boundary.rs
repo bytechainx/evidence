@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! AIDD 对抗 / 边界用例（特性 002）。
 //!
 //! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
@@ -58,10 +53,7 @@ fn batch_id_comma_is_rejected() {
         Err(EvidenceError::InvalidCharacter("raw_batch_id"))
     ));
     // 合法批次仍可含其他可见字符。
-    assert_ne!(
-        record("snapshot-batch", "batch/with:colon").canonical_line(),
-        ""
-    );
+    assert_ne!(record("snapshot-batch", "batch/with:colon").canonical_line(), "");
 }
 
 /// 边界：64 位大写十六进制摘要——只要求 ASCII 十六进制，应被接受。
@@ -91,17 +83,10 @@ fn file_reopen_rejects_non_monotonic_seq() {
     let first = record("snapshot-1", "batch-1");
     let second = record("snapshot-2", "batch-2");
     // 手工构造 seq 2 后接 seq 1 的非法文件。
-    let content = format!(
-        "2\t{}\n1\t{}\n",
-        second.canonical_line(),
-        first.canonical_line()
-    );
+    let content = format!("2\t{}\n1\t{}\n", second.canonical_line(), first.canonical_line());
     std::fs::write(&path, content).expect("写入非法行协议文件");
 
-    assert!(matches!(
-        FileEvidenceStore::open(&path),
-        Err(EvidenceError::InvalidWire(_))
-    ));
+    assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::InvalidWire(_))));
 }
 
 /// 边界：多线程并发追加同一内存 store——序号集合必须恰好为 1..=N。
@@ -116,10 +101,8 @@ fn concurrent_memory_append_is_unique() {
         handles.push(std::thread::spawn(move || {
             let mut seqs = Vec::new();
             for item in 0..PER_THREAD {
-                let record = record(
-                    &format!("snapshot-{thread_id}-{item}"),
-                    &format!("batch-{thread_id}"),
-                );
+                let record =
+                    record(&format!("snapshot-{thread_id}-{item}"), &format!("batch-{thread_id}"));
                 seqs.push(store.append(&record).expect("并发追加").seq);
             }
             seqs

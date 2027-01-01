@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! TDD 行为契约（特性 002）。
 //!
 //! 逐公开入口的先红后绿：下表每个入口先在 `/tmp` 变异副本上观测红、再在本树观测绿；
@@ -81,19 +76,13 @@ fn append_with_binding_records_binding() {
 
     let receipt = {
         let store = FileEvidenceStore::open(&path).expect("打开文件存储");
-        store
-            .append_with_binding(&expected, &expected_binding)
-            .expect("带绑定追加")
+        store.append_with_binding(&expected, &expected_binding).expect("带绑定追加")
     };
     assert_eq!(receipt.binding.as_ref(), Some(&expected_binding));
     assert_eq!(receipt.seq, 1);
 
     let reopened = FileEvidenceStore::open(&path).expect("重开");
-    assert_eq!(
-        reopened.entries().expect("重开快照"),
-        vec![receipt],
-        "绑定应持久化并可回读"
-    );
+    assert_eq!(reopened.entries().expect("重开快照"), vec![receipt], "绑定应持久化并可回读");
 }
 
 /// `MemoryEvidenceStore::new`：空存储首条回执序号为 1。
@@ -101,22 +90,12 @@ fn append_with_binding_records_binding() {
 fn memory_seq_starts_at_one() {
     let store = MemoryEvidenceStore::new();
     assert_eq!(store.entries().expect("空快照"), Vec::new());
-    assert_eq!(
-        store.durability(),
-        EvidenceDurability::Volatile,
-        "内存实现应声明 Volatile"
-    );
-    assert_eq!(
-        store.append(&record("snapshot-first")).expect("追加").seq,
-        1
-    );
+    assert_eq!(store.durability(), EvidenceDurability::Volatile, "内存实现应声明 Volatile");
+    assert_eq!(store.append(&record("snapshot-first")).expect("追加").seq, 1);
 
     store.close().expect("关闭");
     assert!(
-        matches!(
-            store.append(&record("snapshot-after-close")),
-            Err(EvidenceError::Closed)
-        ),
+        matches!(store.append(&record("snapshot-after-close")), Err(EvidenceError::Closed)),
         "关闭后追加必须 fail-closed"
     );
 }
@@ -130,10 +109,7 @@ fn file_open_is_exclusive() {
     assert_eq!(first.durability(), EvidenceDurability::LocalDurable);
 
     assert!(
-        matches!(
-            FileEvidenceStore::open(&path),
-            Err(EvidenceError::PathAlreadyOpen)
-        ),
+        matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)),
         "同路径第二个 opener 必须被拒绝"
     );
 
@@ -185,10 +161,7 @@ fn parse_line_rejects_zero_seq() {
         "序号 0 必须被拒绝"
     );
     assert!(
-        matches!(
-            parse_line("1\tnot-a-record"),
-            Err(EvidenceError::InvalidWire(_))
-        ),
+        matches!(parse_line("1\tnot-a-record"), Err(EvidenceError::InvalidWire(_))),
         "错误 schema 必须被拒绝"
     );
 }
@@ -196,10 +169,7 @@ fn parse_line_rejects_zero_seq() {
 /// `sha256_hex`：小写 64 位，与权威已知向量一致。
 #[test]
 fn sha256_hex_matches_known_vectors() {
-    assert_eq!(
-        sha256_hex(b""),
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    );
+    assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     assert_eq!(
         sha256_hex(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -215,13 +185,8 @@ fn sha256_hex_matches_known_vectors() {
 fn signature_covers_payload() {
     let payload_a = b"canonical-payload-a";
     let payload_b = b"canonical-payload-b";
-    let signature = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Owner,
-        "owner-002",
-        payload_a,
-    )
-    .expect("签名");
+    let signature = sign_canonical(&TestSigningKey, SignatureRole::Owner, "owner-002", payload_a)
+        .expect("签名");
     assert_eq!(signature.role(), SignatureRole::Owner);
     assert_eq!(signature.signer_id(), "owner-002");
     assert_eq!(signature.signature_hex().len(), 64);
@@ -240,13 +205,9 @@ fn signature_covers_payload() {
 #[test]
 fn verify_rejects_foreign_signature() {
     let payload = b"canonical-payload";
-    let foreign = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Owner,
-        "owner-002",
-        b"other-payload",
-    )
-    .expect("签另一 payload");
+    let foreign =
+        sign_canonical(&TestSigningKey, SignatureRole::Owner, "owner-002", b"other-payload")
+            .expect("签另一 payload");
     assert!(
         matches!(
             verify_canonical(&TestSigningKey, &foreign, payload),
@@ -255,12 +216,8 @@ fn verify_rejects_foreign_signature() {
         "异 payload 签名必须被拒绝"
     );
 
-    let legitimate = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Reviewer,
-        "reviewer-002",
-        payload,
-    )
-    .expect("签本 payload");
+    let legitimate =
+        sign_canonical(&TestSigningKey, SignatureRole::Reviewer, "reviewer-002", payload)
+            .expect("签本 payload");
     verify_canonical(&TestSigningKey, &legitimate, payload).expect("合法签名通过");
 }

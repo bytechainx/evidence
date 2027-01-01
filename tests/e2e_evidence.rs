@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! E2E（evidence）：端到端执行**全部**公开接口，不依赖外部真服务。
 //!
 //! 本仓是证据链契约仓：E2E 的端到端含义是「**写入 → 落盘 → 重新解析 → 读回 → 校验**」
@@ -266,48 +261,18 @@ fn raw_record(event: &str) -> EvidenceRecord {
 fn phase_error_variants() {
     hit("type", "EvidenceError");
     let variants: [(EvidenceError, &str); 13] = [
-        (
-            EvidenceError::BindingMismatch,
-            "EvidenceError::BindingMismatch",
-        ),
-        (
-            EvidenceError::BindingUnsupported,
-            "EvidenceError::BindingUnsupported",
-        ),
+        (EvidenceError::BindingMismatch, "EvidenceError::BindingMismatch"),
+        (EvidenceError::BindingUnsupported, "EvidenceError::BindingUnsupported"),
         (EvidenceError::Closed, "EvidenceError::Closed"),
-        (
-            EvidenceError::Durability(std::io::Error::other("disk")),
-            "EvidenceError::Durability",
-        ),
-        (
-            EvidenceError::EmptyField("event"),
-            "EvidenceError::EmptyField",
-        ),
+        (EvidenceError::Durability(std::io::Error::other("disk")), "EvidenceError::Durability"),
+        (EvidenceError::EmptyField("event"), "EvidenceError::EmptyField"),
         (EvidenceError::EmptySignerId, "EvidenceError::EmptySignerId"),
-        (
-            EvidenceError::IdempotencyUnsupported,
-            "EvidenceError::IdempotencyUnsupported",
-        ),
-        (
-            EvidenceError::InvalidApprovalRole,
-            "EvidenceError::InvalidApprovalRole",
-        ),
-        (
-            EvidenceError::InvalidCharacter("event"),
-            "EvidenceError::InvalidCharacter",
-        ),
-        (
-            EvidenceError::InvalidDigest("result_digest"),
-            "EvidenceError::InvalidDigest",
-        ),
-        (
-            EvidenceError::InvalidWire("bad".to_owned()),
-            "EvidenceError::InvalidWire",
-        ),
-        (
-            EvidenceError::LineageInvalid("cycle".to_owned()),
-            "EvidenceError::LineageInvalid",
-        ),
+        (EvidenceError::IdempotencyUnsupported, "EvidenceError::IdempotencyUnsupported"),
+        (EvidenceError::InvalidApprovalRole, "EvidenceError::InvalidApprovalRole"),
+        (EvidenceError::InvalidCharacter("event"), "EvidenceError::InvalidCharacter"),
+        (EvidenceError::InvalidDigest("result_digest"), "EvidenceError::InvalidDigest"),
+        (EvidenceError::InvalidWire("bad".to_owned()), "EvidenceError::InvalidWire"),
+        (EvidenceError::LineageInvalid("cycle".to_owned()), "EvidenceError::LineageInvalid"),
         (EvidenceError::LockPoisoned, "EvidenceError::LockPoisoned"),
     ];
     for (error, id) in variants {
@@ -316,18 +281,9 @@ fn phase_error_variants() {
     }
 
     let rest: [(EvidenceError, &str); 4] = [
-        (
-            EvidenceError::PathAlreadyOpen,
-            "EvidenceError::PathAlreadyOpen",
-        ),
-        (
-            EvidenceError::Remote("remote down".to_owned()),
-            "EvidenceError::Remote",
-        ),
-        (
-            EvidenceError::SignatureInvalid,
-            "EvidenceError::SignatureInvalid",
-        ),
+        (EvidenceError::PathAlreadyOpen, "EvidenceError::PathAlreadyOpen"),
+        (EvidenceError::Remote("remote down".to_owned()), "EvidenceError::Remote"),
+        (EvidenceError::SignatureInvalid, "EvidenceError::SignatureInvalid"),
         (EvidenceError::Closed, "EvidenceError::Closed"),
     ];
     for (error, id) in rest {
@@ -367,11 +323,7 @@ fn phase_record_and_binding() {
     assert_eq!(record.outcome, "accepted", "结果状态应为 accepted");
     let line = record.canonical_line();
     assert!(line.starts_with(RECORD_SCHEMA), "规范行必须带 schema 前缀");
-    assert_eq!(
-        record.canonical_bytes(),
-        line.into_bytes(),
-        "规范字节应与规范行一致"
-    );
+    assert_eq!(record.canonical_bytes(), line.into_bytes(), "规范字节应与规范行一致");
 
     hit("type", "ReceiptBinding");
     hit("fn", "ReceiptBinding::new");
@@ -384,19 +336,9 @@ fn phase_record_and_binding() {
     let binding = ReceiptBinding::new(commit("commit"), "development", digest("artifact"))
         .expect("合法绑定构造必须成功");
     assert_eq!(binding.source_commit.len(), 40, "commit 长度应为 40");
-    assert_eq!(
-        binding.environment, "development",
-        "运行环境应为 development"
-    );
-    assert_eq!(
-        binding.artifact_digest.len(),
-        64,
-        "artifact 摘要长度应为 64"
-    );
-    assert!(
-        binding.canonical_line().starts_with(BINDING_SCHEMA),
-        "绑定规范行必须带 schema 前缀"
-    );
+    assert_eq!(binding.environment, "development", "运行环境应为 development");
+    assert_eq!(binding.artifact_digest.len(), 64, "artifact 摘要长度应为 64");
+    assert!(binding.canonical_line().starts_with(BINDING_SCHEMA), "绑定规范行必须带 schema 前缀");
 
     hit("fn", "artifact_manifest_digest");
     let artifact = digest("artifact");
@@ -410,11 +352,7 @@ fn phase_signing() {
     hit("type", "SigningKey");
     hit("fn", "SigningKey::key_material");
     let key = TestKey(b"e2e-key-material".to_vec());
-    assert_eq!(
-        key.key_material(),
-        b"e2e-key-material",
-        "密钥材料应原样返回"
-    );
+    assert_eq!(key.key_material(), b"e2e-key-material", "密钥材料应原样返回");
 
     hit("type", "SignatureRole");
     hit("variant", "SignatureRole::Owner");
@@ -434,18 +372,12 @@ fn phase_signing() {
     assert_eq!(owner.signer_id(), "owner-1", "Owner 签名者标识应匹配");
     assert_ne!(owner.signature_hex(), "", "签名摘要不应为空");
     assert!(owner.signed_at_ms() > 0, "签名时间戳应大于 0");
-    assert!(
-        matches!(owner.role(), SignatureRole::Owner),
-        "Owner 角色应匹配"
-    );
+    assert!(matches!(owner.role(), SignatureRole::Owner), "Owner 角色应匹配");
     verify_canonical(&key, &owner, payload).expect("单签校验必须成功");
 
     let reviewer = sign_canonical(&key, SignatureRole::Reviewer, "reviewer-1", payload)
         .expect("Reviewer 签名必须成功");
-    assert!(
-        matches!(reviewer.role(), SignatureRole::Reviewer),
-        "Reviewer 角色应匹配"
-    );
+    assert!(matches!(reviewer.role(), SignatureRole::Reviewer), "Reviewer 角色应匹配");
     verify_approval(&key, &owner, &reviewer, payload).expect("审批双签校验必须成功");
 }
 
@@ -460,13 +392,9 @@ fn phase_lineage() {
     hit("fn", "verify_lineage");
 
     let raw = digest("raw");
-    let lineage = LineageBinding::new(
-        "req-1",
-        raw.clone(),
-        "binance/um/1m",
-        "2026-10-09T00:00:00Z",
-    )
-    .expect("合法血缘构造必须成功");
+    let lineage =
+        LineageBinding::new("req-1", raw.clone(), "binance/um/1m", "2026-10-09T00:00:00Z")
+            .expect("合法血缘构造必须成功");
     assert_eq!(lineage.provider_request_id(), "req-1", "请求标识应匹配");
     assert_eq!(lineage.raw_sha256(), raw, "原始摘要应匹配");
     assert_eq!(lineage.lineage(), "binance/um/1m", "血缘标识应匹配");
@@ -494,11 +422,7 @@ fn phase_lineage() {
     .expect("合法组合构造必须成功");
     assert_eq!(composition.decision_id(), "decision-1", "决策标识应匹配");
     assert_eq!(composition.composition().len(), 1, "组合应含 1 条血缘绑定");
-    assert_eq!(
-        composition.record_ref(),
-        Some("record-ref-1"),
-        "外部记录引用应匹配"
-    );
+    assert_eq!(composition.record_ref(), Some("record-ref-1"), "外部记录引用应匹配");
     verify_composition(&composition).expect("组合校验必须成功");
 }
 
@@ -524,10 +448,7 @@ async fn phase_memory_store() {
     hit("field", "AppendReceipt::binding");
 
     let store = MemoryEvidenceStore::new();
-    assert!(
-        store.is_empty().expect("is_empty 必须成功"),
-        "新内存存储应为空"
-    );
+    assert!(store.is_empty().expect("is_empty 必须成功"), "新内存存储应为空");
     let record = EvidenceRecord::new(
         "memory-a",
         "0.2.0",
@@ -556,30 +477,14 @@ async fn phase_memory_store() {
 
     let replayed_bound = EvidenceStore::append_idempotent_with_binding(&store, &bound, &binding)
         .expect("append_idempotent_with_binding 必须成功");
-    assert!(
-        replayed_bound.binding.is_some(),
-        "带绑定幂等重放应回传 binding"
-    );
+    assert!(replayed_bound.binding.is_some(), "带绑定幂等重放应回传 binding");
 
     assert_eq!(store.len().expect("len 必须成功"), 2, "存储应含 2 条记录");
+    assert!(!store.is_empty().expect("is_empty 必须成功"), "追加后存储不应为空");
+    assert!(store.get(1).expect("get 必须成功").is_some(), "序号 1 的记录应存在");
+    assert_eq!(store.entries().expect("entries 必须成功").len(), 2, "快照应含 2 条记录");
     assert!(
-        !store.is_empty().expect("is_empty 必须成功"),
-        "追加后存储不应为空"
-    );
-    assert!(
-        store.get(1).expect("get 必须成功").is_some(),
-        "序号 1 的记录应存在"
-    );
-    assert_eq!(
-        store.entries().expect("entries 必须成功").len(),
-        2,
-        "快照应含 2 条记录"
-    );
-    assert!(
-        store
-            .find_by_record(&record)
-            .expect("find_by_record 必须成功")
-            .is_some(),
+        store.find_by_record(&record).expect("find_by_record 必须成功").is_some(),
         "按记录检索应命中"
     );
 
@@ -598,10 +503,7 @@ async fn phase_memory_store() {
     hit("fn", "AsyncEvidenceStore::append_idempotent");
     hit("fn", "AsyncEvidenceStore::append_idempotent_with_binding");
     hit("fn", "AsyncEvidenceStore::append_idempotent_outcome");
-    hit(
-        "fn",
-        "AsyncEvidenceStore::append_idempotent_outcome_with_binding",
-    );
+    hit("fn", "AsyncEvidenceStore::append_idempotent_outcome_with_binding");
     hit("fn", "AsyncEvidenceStore::durability");
     hit("type", "EvidenceAppendOutcome");
     hit("variant", "EvidenceAppendOutcome::Appended");
@@ -633,20 +535,14 @@ async fn phase_memory_store() {
     let _ = AsyncEvidenceStore::append_with_binding(&async_store, &async_bound, &binding)
         .await
         .expect("绑定追加必须成功");
-    match async_store
-        .append_idempotent_outcome(&async_record)
-        .await
-        .expect("outcome 追加必须成功")
+    match async_store.append_idempotent_outcome(&async_record).await.expect("outcome 追加必须成功")
     {
         EvidenceAppendOutcome::Appended(receipt) => {
             assert!(receipt.seq >= 1, "追加序号必须从 1 起");
         }
         other => panic!("首次追加必须判为 Appended，实际 {other:?}"),
     }
-    match async_store
-        .append_idempotent_outcome(&async_record)
-        .await
-        .expect("outcome 重放必须成功")
+    match async_store.append_idempotent_outcome(&async_record).await.expect("outcome 重放必须成功")
     {
         EvidenceAppendOutcome::Appended(receipt)
         | EvidenceAppendOutcome::IdempotentReplay(receipt) => {
@@ -688,10 +584,7 @@ async fn phase_memory_store() {
 
     hit("variant", "EvidenceDurability::LocalDurable");
     hit("variant", "EvidenceDurability::RemoteDurable");
-    let _ = (
-        EvidenceDurability::LocalDurable,
-        EvidenceDurability::RemoteDurable,
-    );
+    let _ = (EvidenceDurability::LocalDurable, EvidenceDurability::RemoteDurable);
 
     hit("fn", "MemoryEvidenceStore::close");
     store.close().expect("close 必须成功");
@@ -713,10 +606,7 @@ fn phase_file_store() {
 
     let dir = tempfile::tempdir().expect("临时目录必须可创建");
     let path = dir.path().join("evidence.jsonl");
-    std::fs::File::create(&path)
-        .expect("证据文件必须可创建")
-        .flush()
-        .expect("刷新必须成功");
+    std::fs::File::create(&path).expect("证据文件必须可创建").flush().expect("刷新必须成功");
 
     let store = FileEvidenceStore::open(&path).expect("文件存储必须可打开");
     assert_eq!(
@@ -739,16 +629,8 @@ fn phase_file_store() {
         .expect("绑定构造必须成功");
     EvidenceStore::append_with_binding(&store, &record, &binding).expect("文件追加必须成功");
 
-    assert_eq!(
-        store.entry_count().expect("entry_count 必须成功"),
-        1,
-        "文件条目计数应为 1"
-    );
-    assert_eq!(
-        store.entries().expect("entries 必须成功").len(),
-        1,
-        "文件快照应含 1 条记录"
-    );
+    assert_eq!(store.entry_count().expect("entry_count 必须成功"), 1, "文件条目计数应为 1");
+    assert_eq!(store.entries().expect("entries 必须成功").len(), 1, "文件快照应含 1 条记录");
 
     // 同一路径独占打开：迭代器与分页读取必须在 store 释放后进行。
     drop(store);
@@ -793,36 +675,12 @@ fn phase_file_store() {
         digest("artifact"),
     )
     .expect("不可变绑定签发必须成功");
-    assert_eq!(
-        immutable.source_commit().len(),
-        40,
-        "不可变绑定 commit 长度应为 40"
-    );
-    assert_eq!(
-        immutable.schema(),
-        IMMUTABLE_BINDING_SCHEMA,
-        "不可变绑定 schema 应匹配"
-    );
-    assert_eq!(
-        immutable.environment(),
-        "development",
-        "不可变绑定运行环境应匹配"
-    );
-    assert_eq!(
-        immutable.artifact_digest().len(),
-        64,
-        "不可变绑定 artifact 摘要长度应为 64"
-    );
-    assert_eq!(
-        immutable.owner_signature().signer_id(),
-        "owner-1",
-        "不可变绑定签名者应匹配"
-    );
-    assert_ne!(
-        immutable.canonical_bytes().len(),
-        0,
-        "不可变绑定规范字节不应为空"
-    );
+    assert_eq!(immutable.source_commit().len(), 40, "不可变绑定 commit 长度应为 40");
+    assert_eq!(immutable.schema(), IMMUTABLE_BINDING_SCHEMA, "不可变绑定 schema 应匹配");
+    assert_eq!(immutable.environment(), "development", "不可变绑定运行环境应匹配");
+    assert_eq!(immutable.artifact_digest().len(), 64, "不可变绑定 artifact 摘要长度应为 64");
+    assert_eq!(immutable.owner_signature().signer_id(), "owner-1", "不可变绑定签名者应匹配");
+    assert_ne!(immutable.canonical_bytes().len(), 0, "不可变绑定规范字节不应为空");
 
     hit("type", "ResultUnknownReceipt");
     hit("variant", "EvidenceAppendOutcome::ResultUnknown");

@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! 查询与签名往返集成测试。
 
 use evidence::{
@@ -35,24 +30,15 @@ fn memory_store_query_and_sign_roundtrip() {
     assert!(store.get(2).expect("missing seq").is_none());
 
     let payload = record.canonical_bytes();
-    let owner = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Owner,
-        "owner-test",
-        &payload,
-    )
-    .expect("sign owner");
+    let owner = sign_canonical(&TestSigningKey, SignatureRole::Owner, "owner-test", &payload)
+        .expect("sign owner");
     verify_canonical(&TestSigningKey, &owner, &payload).expect("verify owner");
     assert_eq!(owner.role(), SignatureRole::Owner);
     assert_eq!(owner.signer_id(), "owner-test");
 
-    let reviewer = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Reviewer,
-        "reviewer-test",
-        &payload,
-    )
-    .expect("sign reviewer");
+    let reviewer =
+        sign_canonical(&TestSigningKey, SignatureRole::Reviewer, "reviewer-test", &payload)
+            .expect("sign reviewer");
     verify_canonical(&TestSigningKey, &reviewer, &payload).expect("verify reviewer");
 }
 
@@ -69,19 +55,11 @@ fn file_store_query_and_sign_roundtrip() {
 
     let store = FileEvidenceStore::open(&path).expect("reopen file store");
     assert_eq!(store.len().expect("len"), 1);
-    assert_eq!(
-        store.get(receipt.seq).expect("get").expect("receipt"),
-        receipt
-    );
+    assert_eq!(store.get(receipt.seq).expect("get").expect("receipt"), receipt);
     assert_eq!(store.find_by_record(&record).expect("find"), Some(receipt));
 
     let payload = record.canonical_bytes();
-    let signature = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Owner,
-        "file-owner",
-        &payload,
-    )
-    .expect("sign");
+    let signature = sign_canonical(&TestSigningKey, SignatureRole::Owner, "file-owner", &payload)
+        .expect("sign");
     verify_canonical(&TestSigningKey, &signature, &payload).expect("verify");
 }

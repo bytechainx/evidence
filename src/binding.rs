@@ -55,13 +55,7 @@ impl ImmutableBinding {
             Self::canonical_payload(&source_commit, &schema, &environment, &artifact_digest);
         let owner_signature =
             sign_canonical(&TestSigningKey, SignatureRole::Owner, owner_id, &payload)?;
-        Ok(Self {
-            source_commit,
-            schema,
-            environment,
-            artifact_digest,
-            owner_signature,
-        })
+        Ok(Self { source_commit, schema, environment, artifact_digest, owner_signature })
     }
 
     /// canonical 内容（被签名的 payload，不含签名本身）。
@@ -153,14 +147,8 @@ mod tests {
     const ENV: &str = "development";
 
     fn sample_binding() -> ImmutableBinding {
-        ImmutableBinding::sign(
-            "owner-test",
-            COMMIT,
-            "evidence-record/v1",
-            ENV,
-            sha256_hex(b"a"),
-        )
-        .expect("sign binding")
+        ImmutableBinding::sign("owner-test", COMMIT, "evidence-record/v1", ENV, sha256_hex(b"a"))
+            .expect("sign binding")
     }
 
     #[test]
@@ -186,18 +174,11 @@ mod tests {
     fn verify_rejects_tampered_signature() {
         // 用另一份 payload 的签名替换 binding 的 Owner 签名 → verify 失败。
         let mut binding = sample_binding();
-        let forged = sign_canonical(
-            &TestSigningKey,
-            SignatureRole::Owner,
-            "owner-test",
-            b"other-payload",
-        )
-        .expect("sign forged");
+        let forged =
+            sign_canonical(&TestSigningKey, SignatureRole::Owner, "owner-test", b"other-payload")
+                .expect("sign forged");
         binding.owner_signature = forged;
-        assert!(matches!(
-            binding.verify(),
-            Err(EvidenceError::SignatureInvalid)
-        ));
+        assert!(matches!(binding.verify(), Err(EvidenceError::SignatureInvalid)));
     }
 
     #[test]
@@ -205,10 +186,7 @@ mod tests {
         // 篡改 artifact_digest（签名仍是旧内容的签名）→ verify 失败。
         let mut binding = sample_binding();
         binding.artifact_digest = sha256_hex(b"tampered");
-        assert!(matches!(
-            binding.verify(),
-            Err(EvidenceError::SignatureInvalid)
-        ));
+        assert!(matches!(binding.verify(), Err(EvidenceError::SignatureInvalid)));
     }
 
     #[test]
