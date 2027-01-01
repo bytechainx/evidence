@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! SDD 规格对照（特性 002）：把 `docs/标准.md` 的章节条款转成可执行断言。
 
 // SPEC-MAP: S-1 | 1. 定位 | assert_positioning
@@ -37,12 +32,8 @@ fn binding() -> ReceiptBinding {
         "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     )])
     .expect("artifact 摘要");
-    ReceiptBinding::new(
-        "0000000000000000000000000000000000000002",
-        "staging",
-        artifact_digest,
-    )
-    .expect("绑定有效")
+    ReceiptBinding::new("0000000000000000000000000000000000000002", "staging", artifact_digest)
+        .expect("绑定有效")
 }
 
 /// S-1：定位——零内部耦合，`EvidenceStore` 对象安全，只经 `dyn` 消费。
@@ -56,13 +47,7 @@ fn assert_positioning() {
     // 追加 seam 对象安全：可跨 `&dyn` 调用。
     let dyn_store: &dyn EvidenceStore = &store;
     assert_eq!(dyn_store.durability(), EvidenceDurability::Volatile);
-    assert_eq!(
-        dyn_store
-            .append(&record("snapshot-dyn"))
-            .expect("dyn 追加")
-            .seq,
-        2
-    );
+    assert_eq!(dyn_store.append(&record("snapshot-dyn")).expect("dyn 追加").seq, 2);
 }
 
 /// S-2：数据模型标准——六字段、保留字符、摘要格式与规范行形状。
@@ -107,25 +92,13 @@ fn assert_record_model() {
 
     // artifact 清单摘要与输入顺序无关（应先排序）。
     let digest_a = artifact_manifest_digest(vec![
-        (
-            "b.json",
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        ),
-        (
-            "a.json",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        ),
+        ("b.json", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+        ("a.json", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
     ])
     .expect("清单摘要");
     let digest_b = artifact_manifest_digest(vec![
-        (
-            "a.json",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        ),
-        (
-            "b.json",
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        ),
+        ("a.json", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        ("b.json", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
     ])
     .expect("清单摘要");
     assert_eq!(digest_a, digest_b, "清单摘要应与顺序无关");
@@ -153,9 +126,7 @@ fn assert_append_semantics() {
 
     // 幂等键相同但 binding 冲突 → BindingMismatch。
     let bound = record("s-bound");
-    store
-        .append_idempotent_with_binding(&bound, &binding())
-        .expect("带绑定首次");
+    store.append_idempotent_with_binding(&bound, &binding()).expect("带绑定首次");
     let conflict = ReceiptBinding::new(
         "0000000000000000000000000000000000000003",
         "staging",
@@ -185,10 +156,7 @@ fn assert_append_semantics() {
 
     // 关闭后 fail-closed。
     store.close().expect("关闭");
-    assert!(matches!(
-        store.append(&record("s-closed")),
-        Err(EvidenceError::Closed)
-    ));
+    assert!(matches!(store.append(&record("s-closed")), Err(EvidenceError::Closed)));
 
     // 文件行协议：重开时序号从最大序号继续，且逐行校验。
     let directory = tempfile::tempdir().expect("临时目录");
@@ -215,14 +183,8 @@ fn assert_integrity() {
     let expected = record("snapshot-integrity");
     let line = format!("1\t{}", expected.canonical_line());
     assert_eq!(parse_line(&line).expect("解析").record, expected);
-    assert!(matches!(
-        parse_line("0\tanything"),
-        Err(EvidenceError::InvalidWire(_))
-    ));
-    assert!(matches!(
-        parse_line("1\tbad-schema"),
-        Err(EvidenceError::InvalidWire(_))
-    ));
+    assert!(matches!(parse_line("0\tanything"), Err(EvidenceError::InvalidWire(_))));
+    assert!(matches!(parse_line("1\tbad-schema"), Err(EvidenceError::InvalidWire(_))));
 
     // 签名：空 signer 拒绝；换 payload 或换签名都失败。
     let payload = b"integrity-payload";
@@ -239,13 +201,9 @@ fn assert_integrity() {
     ));
 
     // 审批状态机：角色必须 Owner → Reviewer。
-    let reviewer = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Reviewer,
-        "reviewer-sdd",
-        payload,
-    )
-    .expect("Reviewer 签名");
+    let reviewer =
+        sign_canonical(&TestSigningKey, SignatureRole::Reviewer, "reviewer-sdd", payload)
+            .expect("Reviewer 签名");
     verify_approval(&TestSigningKey, &owner, &reviewer, payload).expect("审批通过");
     assert!(matches!(
         verify_approval(&TestSigningKey, &reviewer, &owner, payload),
@@ -300,9 +258,7 @@ fn assert_acceptance() {
     // 覆盖域 2：canonical_line / parse_line 往返。
     let expected = record("snapshot-acceptance");
     assert_eq!(
-        parse_line(&format!("1\t{}", expected.canonical_line()))
-            .expect("往返")
-            .record,
+        parse_line(&format!("1\t{}", expected.canonical_line())).expect("往返").record,
         expected
     );
     // 覆盖域 3：两类实现的序号单调与幂等复用。
@@ -313,21 +269,14 @@ fn assert_acceptance() {
     let directory = tempfile::tempdir().expect("临时目录");
     let path = directory.path().join("acceptance.log");
     let first = FileEvidenceStore::open(&path).expect("首个 opener");
-    assert!(matches!(
-        FileEvidenceStore::open(&path),
-        Err(EvidenceError::PathAlreadyOpen)
-    ));
+    assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)));
     drop(first);
     // 覆盖域 5：签名与审批角色。
     let payload = expected.canonical_bytes();
     let owner = sign_canonical(&TestSigningKey, SignatureRole::Owner, "owner-acc", &payload)
         .expect("Owner");
-    let reviewer = sign_canonical(
-        &TestSigningKey,
-        SignatureRole::Reviewer,
-        "reviewer-acc",
-        &payload,
-    )
-    .expect("Reviewer");
+    let reviewer =
+        sign_canonical(&TestSigningKey, SignatureRole::Reviewer, "reviewer-acc", &payload)
+            .expect("Reviewer");
     verify_approval(&TestSigningKey, &owner, &reviewer, &payload).expect("审批通过");
 }

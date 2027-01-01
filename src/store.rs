@@ -120,9 +120,7 @@ pub trait AsyncEvidenceStore: Send + Sync {
         &self,
         record: &EvidenceRecord,
     ) -> Result<EvidenceAppendOutcome, EvidenceError> {
-        self.append_idempotent(record)
-            .await
-            .map(EvidenceAppendOutcome::Appended)
+        self.append_idempotent(record).await.map(EvidenceAppendOutcome::Appended)
     }
 
     /// 幂等追加并保留 outcome 区分，同时写入 B1 receipt 绑定。

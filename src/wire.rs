@@ -27,37 +27,26 @@ pub fn parse_line(line: &str) -> Result<AppendReceipt, EvidenceError> {
     if seq == 0 {
         return Err(EvidenceError::InvalidWire("序号必须从 1 开始".into()));
     }
-    let record_payload = parts
-        .next()
-        .ok_or_else(|| EvidenceError::InvalidWire("缺少 record payload".into()))?;
+    let record_payload =
+        parts.next().ok_or_else(|| EvidenceError::InvalidWire("缺少 record payload".into()))?;
     let binding = parts.next().map(parse_binding).transpose()?;
     let record = parse_record_payload(record_payload)?;
-    Ok(AppendReceipt {
-        seq,
-        record,
-        binding,
-    })
+    Ok(AppendReceipt { seq, record, binding })
 }
 
 fn parse_record_payload(payload: &str) -> Result<EvidenceRecord, EvidenceError> {
     let fields: Vec<&str> = payload.split('|').collect();
     if fields.len() != 7 || fields[0] != RECORD_SCHEMA {
-        return Err(EvidenceError::InvalidWire(
-            "record schema 或字段数不匹配".into(),
-        ));
+        return Err(EvidenceError::InvalidWire("record schema 或字段数不匹配".into()));
     }
     let batch_ids = fields[4].split(',').map(str::to_owned).collect();
-    EvidenceRecord::new(
-        fields[1], fields[2], fields[3], batch_ids, fields[5], fields[6],
-    )
+    EvidenceRecord::new(fields[1], fields[2], fields[3], batch_ids, fields[5], fields[6])
 }
 
 fn parse_binding(payload: &str) -> Result<ReceiptBinding, EvidenceError> {
     let fields: Vec<&str> = payload.split('|').collect();
     if fields.len() != 4 || fields[0] != BINDING_SCHEMA {
-        return Err(EvidenceError::InvalidWire(
-            "binding schema 或字段数不匹配".into(),
-        ));
+        return Err(EvidenceError::InvalidWire("binding schema 或字段数不匹配".into()));
     }
     ReceiptBinding::new(fields[1], fields[2], fields[3])
 }
@@ -113,9 +102,7 @@ pub(crate) fn validate_component(
     if value.is_empty() {
         return Err(EvidenceError::EmptyField(field));
     }
-    if value
-        .chars()
-        .any(|character| matches!(character, '|' | '\t' | '\r' | '\n'))
+    if value.chars().any(|character| matches!(character, '|' | '\t' | '\r' | '\n'))
         || (comma_policy == CommaPolicy::Reserved && value.contains(','))
     {
         return Err(EvidenceError::InvalidCharacter(field));

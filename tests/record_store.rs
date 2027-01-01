@@ -1,9 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! 记录存储与行协议持久化集成测试。
 
 use evidence::{
@@ -52,10 +47,7 @@ fn file_store_recovers_sequence_and_records_after_reopen() {
         "regime_decision",
         "commit-20260801",
         "snapshot-def",
-        vec![
-            "fred-fixture-20260726".into(),
-            "market-fixture-20260726".into(),
-        ],
+        vec!["fred-fixture-20260726".into(), "market-fixture-20260726".into()],
         sha256_hex(b"decision-card:v1|action=C|risk=3"),
         "rejected",
     )
@@ -66,14 +58,7 @@ fn file_store_recovers_sequence_and_records_after_reopen() {
     assert_eq!(receipt.seq, 2);
     assert_eq!(
         store.entries().expect("file entries"),
-        vec![
-            evidence::AppendReceipt {
-                seq: 1,
-                record: first,
-                binding: None
-            },
-            receipt,
-        ]
+        vec![evidence::AppendReceipt { seq: 1, record: first, binding: None }, receipt,]
     );
 }
 
@@ -95,11 +80,8 @@ fn invalid_record_is_rejected_before_append() {
 #[test]
 fn checked_wire_samples_remain_forward_readable() {
     let sample = include_str!("fixtures/2026-07-25_bootstrap.txt");
-    let entries: Vec<_> = sample
-        .lines()
-        .map(parse_line)
-        .collect::<Result<_, _>>()
-        .expect("wire samples");
+    let entries: Vec<_> =
+        sample.lines().map(parse_line).collect::<Result<_, _>>().expect("wire samples");
 
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].seq, 1);
@@ -113,10 +95,7 @@ fn b1_wire_sample_remains_forward_readable() {
     let receipt = parse_line(sample.trim()).expect("b1 wire sample");
     assert_eq!(receipt.seq, 1);
     assert!(receipt.binding.is_some());
-    assert_eq!(
-        receipt.binding.as_ref().expect("binding").environment,
-        "development"
-    );
+    assert_eq!(receipt.binding.as_ref().expect("binding").environment, "development");
 }
 
 #[test]
@@ -127,9 +106,7 @@ fn file_store_idempotent_append_reuses_the_existing_receipt() {
     let store = FileEvidenceStore::open(&path).expect("open file store");
 
     let first = store.append_idempotent(&expected).expect("first append");
-    let retry = store
-        .append_idempotent(&expected)
-        .expect("idempotent retry");
+    let retry = store.append_idempotent(&expected).expect("idempotent retry");
 
     assert_eq!(retry, first);
     assert_eq!(store.entries().expect("entries").len(), 1);
@@ -159,10 +136,7 @@ fn file_store_rejects_a_second_opener_through_a_hard_link() {
 
     let second = FileEvidenceStore::open(&alias);
 
-    assert!(
-        second.is_err(),
-        "同一底层文件的 hard-link opener 必须失败关闭"
-    );
+    assert!(second.is_err(), "同一底层文件的 hard-link opener 必须失败关闭");
     drop(first);
     FileEvidenceStore::open(&alias).expect("首个 opener 释放后 hard link 应可重新打开");
 }
@@ -173,12 +147,8 @@ fn sample_binding() -> ReceiptBinding {
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     )])
     .expect("artifact digest");
-    ReceiptBinding::new(
-        "0000000000000000000000000000000000000001",
-        "development",
-        artifact_digest,
-    )
-    .expect("binding valid")
+    ReceiptBinding::new("0000000000000000000000000000000000000001", "development", artifact_digest)
+        .expect("binding valid")
 }
 
 #[test]
@@ -189,9 +159,7 @@ fn b1_receipt_binding_roundtrips_through_file_store() {
     let binding = sample_binding();
     let receipt = {
         let store = FileEvidenceStore::open(&path).expect("open file store");
-        store
-            .append_with_binding(&expected, &binding)
-            .expect("append with binding")
+        store.append_with_binding(&expected, &binding).expect("append with binding")
     };
 
     assert_eq!(receipt.binding.as_ref(), Some(&binding));
@@ -212,9 +180,7 @@ fn b1_idempotent_append_rejects_conflicting_binding() {
     )
     .expect("alternate commit");
 
-    store
-        .append_idempotent_with_binding(&expected, &binding)
-        .expect("first bound append");
+    store.append_idempotent_with_binding(&expected, &binding).expect("first bound append");
     let error = store
         .append_idempotent_with_binding(&expected, &other)
         .expect_err("conflicting binding must fail");

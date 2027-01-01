@@ -53,10 +53,7 @@ impl EvidenceReader for MemoryEvidenceStore {
         &self,
         record: &EvidenceRecord,
     ) -> Result<Option<AppendReceipt>, EvidenceError> {
-        Ok(self
-            .entries()?
-            .into_iter()
-            .find(|entry| entry.record == *record))
+        Ok(self.entries()?.into_iter().find(|entry| entry.record == *record))
     }
 }
 

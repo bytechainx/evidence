@@ -48,15 +48,11 @@ struct ActiveFileGuard {
 
 impl ActiveFileGuard {
     fn acquire(identity: FileIdentity) -> Result<Self, EvidenceError> {
-        let mut active = active_files()
-            .lock()
-            .map_err(|_| EvidenceError::LockPoisoned)?;
+        let mut active = active_files().lock().map_err(|_| EvidenceError::LockPoisoned)?;
         if !active.insert(identity.clone()) {
             return Err(EvidenceError::PathAlreadyOpen);
         }
-        Ok(Self {
-            identity: Some(identity),
-        })
+        Ok(Self { identity: Some(identity) })
     }
 
     fn disarm(&mut self) {
@@ -69,9 +65,7 @@ impl Drop for ActiveFileGuard {
         let Some(identity) = self.identity.take() else {
             return;
         };
-        let mut active = active_files()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut active = active_files().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         active.remove(&identity);
     }
 }
@@ -125,17 +119,11 @@ impl FileEvidenceIter {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, crate::EvidenceError> {
         let path = path.as_ref();
         let canonical = std::fs::canonicalize(path).map_err(crate::EvidenceError::Durability)?;
-        let file = OpenOptions::new()
-            .read(true)
-            .open(path)
-            .map_err(crate::EvidenceError::Durability)?;
+        let file =
+            OpenOptions::new().read(true).open(path).map_err(crate::EvidenceError::Durability)?;
         let identity = file_identity(&file, &canonical)?;
         let lock = FileProcessLock::acquire(&canonical, &identity)?;
-        Ok(Self {
-            reader: std::io::BufReader::new(file),
-            _lock: lock,
-            parsed_count: 0,
-        })
+        Ok(Self { reader: std::io::BufReader::new(file), _lock: lock, parsed_count: 0 })
     }
 
     /// 返回已成功解析的条目数。
@@ -225,10 +213,7 @@ impl FileEvidenceStore {
         pause: Option<&dyn Fn()>,
     ) -> Result<Self, EvidenceError> {
         let path = path.into();
-        if let Some(parent) = path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-        {
+        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent).map_err(EvidenceError::Durability)?;
         }
         let file = OpenOptions::new()
@@ -266,8 +251,7 @@ impl FileEvidenceStore {
                         acc.checked_add(line_bytes)
                             .ok_or_else(|| EvidenceError::InvalidWire("截断偏移溢出".into()))
                     })?;
-                    file.set_len(truncate_at)
-                        .map_err(EvidenceError::Durability)?;
+                    file.set_len(truncate_at).map_err(EvidenceError::Durability)?;
                     truncated_on_open = true;
                     break;
                 }
@@ -280,11 +264,7 @@ impl FileEvidenceStore {
             identity,
             _process_lock: process_lock,
             truncated_on_open,
-            state: Mutex::new(FileState {
-                file,
-                next_seq: last_seq,
-                entries,
-            }),
+            state: Mutex::new(FileState { file, next_seq: last_seq, entries }),
         })
     }
 
@@ -326,10 +306,7 @@ impl FileEvidenceStore {
     ///
     /// 当内部状态锁中毒时返回 [`EvidenceError::LockPoisoned`]。
     pub fn entry_count(&self) -> Result<usize, EvidenceError> {
-        self.state
-            .lock()
-            .map(|state| state.entries.len())
-            .map_err(|_| EvidenceError::LockPoisoned)
+        self.state.lock().map(|state| state.entries.len()).map_err(|_| EvidenceError::LockPoisoned)
     }
 
     /// 按序号检索单条回执（不执行全量 clone）。
@@ -354,9 +331,7 @@ impl FileEvidenceStore {
 
 impl Drop for FileEvidenceStore {
     fn drop(&mut self) {
-        let mut active = active_files()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut active = active_files().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         active.remove(&self.identity);
     }
 }
@@ -373,16 +348,9 @@ impl EvidenceStore for FileEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: None,
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: None };
         let line = receipt_line(seq, record, None);
-        state
-            .file
-            .write_all(line.as_bytes())
-            .map_err(EvidenceError::Durability)?;
+        state.file.write_all(line.as_bytes()).map_err(EvidenceError::Durability)?;
         state.file.flush().map_err(EvidenceError::Durability)?;
         state.file.sync_data().map_err(EvidenceError::Durability)?;
         state.next_seq = seq;
@@ -400,16 +368,9 @@ impl EvidenceStore for FileEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: None,
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: None };
         let line = receipt_line(seq, record, None);
-        state
-            .file
-            .write_all(line.as_bytes())
-            .map_err(EvidenceError::Durability)?;
+        state.file.write_all(line.as_bytes()).map_err(EvidenceError::Durability)?;
         state.file.flush().map_err(EvidenceError::Durability)?;
         state.file.sync_data().map_err(EvidenceError::Durability)?;
         state.next_seq = seq;
@@ -429,16 +390,9 @@ impl EvidenceStore for FileEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: Some(binding.clone()),
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: Some(binding.clone()) };
         let line = receipt_line(seq, record, Some(binding));
-        state
-            .file
-            .write_all(line.as_bytes())
-            .map_err(EvidenceError::Durability)?;
+        state.file.write_all(line.as_bytes()).map_err(EvidenceError::Durability)?;
         state.file.flush().map_err(EvidenceError::Durability)?;
         state.file.sync_data().map_err(EvidenceError::Durability)?;
         state.next_seq = seq;
@@ -461,16 +415,9 @@ impl EvidenceStore for FileEvidenceStore {
             .next_seq
             .checked_add(1)
             .ok_or_else(|| EvidenceError::InvalidWire("追加序号溢出".into()))?;
-        let receipt = AppendReceipt {
-            seq,
-            record: record.clone(),
-            binding: Some(binding.clone()),
-        };
+        let receipt = AppendReceipt { seq, record: record.clone(), binding: Some(binding.clone()) };
         let line = receipt_line(seq, record, Some(binding));
-        state
-            .file
-            .write_all(line.as_bytes())
-            .map_err(EvidenceError::Durability)?;
+        state.file.write_all(line.as_bytes()).map_err(EvidenceError::Durability)?;
         state.file.flush().map_err(EvidenceError::Durability)?;
         state.file.sync_data().map_err(EvidenceError::Durability)?;
         state.next_seq = seq;
@@ -507,13 +454,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let path = directory.path().join("concurrent.log");
         let first = FileEvidenceStore::open(&path).expect("initial opener");
-        assert_eq!(
-            first
-                .append(&record("snapshot-1"))
-                .expect("initial append")
-                .seq,
-            1
-        );
+        assert_eq!(first.append(&record("snapshot-1")).expect("initial append").seq, 1);
         drop(first);
 
         let ready = Arc::new(Barrier::new(2));
@@ -532,32 +473,14 @@ mod tests {
         let contender = FileEvidenceStore::open(&path);
         let contender_opened = contender.is_ok();
         if let Ok(store) = contender {
-            assert_eq!(
-                store
-                    .append(&record("snapshot-2"))
-                    .expect("contender append")
-                    .seq,
-                2
-            );
+            assert_eq!(store.append(&record("snapshot-2")).expect("contender append").seq, 2);
             drop(store);
         }
         release.wait();
 
-        let second = opener
-            .join()
-            .expect("opener thread")
-            .expect("racing opener");
-        assert!(
-            !contender_opened,
-            "身份未独占时不应允许另一个 opener 读取旧序号"
-        );
-        assert_eq!(
-            second
-                .append(&record("snapshot-2"))
-                .expect("second append")
-                .seq,
-            2
-        );
+        let second = opener.join().expect("opener thread").expect("racing opener");
+        assert!(!contender_opened, "身份未独占时不应允许另一个 opener 读取旧序号");
+        assert_eq!(second.append(&record("snapshot-2")).expect("second append").seq, 2);
     }
 
     #[test]
@@ -565,19 +488,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let path = directory.path().join("cross-process.log");
         let first = FileEvidenceStore::open(&path).expect("initial opener");
-        let file = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .expect("evidence file");
+        let file = OpenOptions::new().read(true).open(&path).expect("evidence file");
         let canonical = path.canonicalize().expect("canonical path");
         let identity = file_identity(&file, &canonical).expect("file identity");
         let lock_path = FileProcessLock::path_for(&canonical, &identity);
         assert!(lock_path.is_file());
 
-        assert!(matches!(
-            FileEvidenceStore::open(&path),
-            Err(EvidenceError::PathAlreadyOpen)
-        ));
+        assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)));
         drop(first);
         assert!(!lock_path.exists());
         let second = FileEvidenceStore::open(&path).expect("lock released after drop");
@@ -589,19 +506,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let path = directory.path().join("stale-lock.log");
         FileEvidenceStore::open(&path).expect("create evidence file");
-        let file = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .expect("evidence file");
+        let file = OpenOptions::new().read(true).open(&path).expect("evidence file");
         let canonical = path.canonicalize().expect("canonical path");
         let identity = file_identity(&file, &canonical).expect("file identity");
         let lock_path = FileProcessLock::path_for(&canonical, &identity);
         std::fs::write(&lock_path, b"pid=unknown\n").expect("simulate stale lock");
 
-        assert!(matches!(
-            FileEvidenceStore::open(&path),
-            Err(EvidenceError::PathAlreadyOpen)
-        ));
+        assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)));
         std::fs::remove_file(lock_path).expect("controlled stale lock cleanup");
     }
 
@@ -612,15 +523,10 @@ mod tests {
         // 先创建 store 并写入一条记录
         {
             let store = FileEvidenceStore::open(&path).expect("create evidence file");
-            store
-                .append(&record("before-stale-lock"))
-                .expect("append before stale lock");
+            store.append(&record("before-stale-lock")).expect("append before stale lock");
         }
         // 用不存在的 PID 伪造陈旧锁
-        let file = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .expect("evidence file");
+        let file = OpenOptions::new().read(true).open(&path).expect("evidence file");
         let canonical = path.canonicalize().expect("canonical path");
         let identity = file_identity(&file, &canonical).expect("file identity");
         let lock_path = FileProcessLock::path_for(&canonical, &identity);
@@ -633,9 +539,7 @@ mod tests {
         assert_eq!(entries.len(), 1, "陈旧锁恢复后原有数据应完整");
         assert_eq!(entries[0].seq, 1);
         // 验证 store 可用（可追加新记录）
-        store
-            .append(&record("after-recovery"))
-            .expect("recovered store 应可追加");
+        store.append(&record("after-recovery")).expect("recovered store 应可追加");
         drop(store);
     }
 
@@ -646,24 +550,15 @@ mod tests {
         {
             let _store = FileEvidenceStore::open(&path).expect("create evidence file");
         }
-        let file = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .expect("evidence file");
+        let file = OpenOptions::new().read(true).open(&path).expect("evidence file");
         let canonical = path.canonicalize().expect("canonical path");
         let identity = file_identity(&file, &canonical).expect("file identity");
         let lock_path = FileProcessLock::path_for(&canonical, &identity);
         // 用当前进程 PID 伪造锁（确实存活）
-        std::fs::write(
-            &lock_path,
-            format!("pid={}\n", std::process::id()).as_bytes(),
-        )
-        .expect("simulate live pid lock");
+        std::fs::write(&lock_path, format!("pid={}\n", std::process::id()).as_bytes())
+            .expect("simulate live pid lock");
         // 重新打开：持有者存活，应拒绝
-        assert!(matches!(
-            FileEvidenceStore::open(&path),
-            Err(EvidenceError::PathAlreadyOpen)
-        ));
+        assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)));
         std::fs::remove_file(lock_path).expect("cleanup test lock");
     }
 
@@ -687,11 +582,7 @@ mod tests {
         std::fs::create_dir(&child_tmp).expect("child TMPDIR");
         let mut child = Command::new(std::env::current_exe().expect("test binary"))
             // 测试已随 `file` 模块外移，libtest 的完整用例名为 `file::tests::...`。
-            .args([
-                "--exact",
-                "file::tests::cross_process_lock_holder",
-                "--nocapture",
-            ])
+            .args(["--exact", "file::tests::cross_process_lock_holder", "--nocapture"])
             .env("EVIDENCE_LOCK_CHILD_PATH", &path)
             .env("EVIDENCE_LOCK_CHILD_READY", &ready)
             .env("TMPDIR", &child_tmp)
@@ -705,27 +596,18 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(ready.is_file(), "子进程未在限定时间内取得 Evidence 锁");
-        assert!(matches!(
-            FileEvidenceStore::open(&path),
-            Err(EvidenceError::PathAlreadyOpen)
-        ));
+        assert!(matches!(FileEvidenceStore::open(&path), Err(EvidenceError::PathAlreadyOpen)));
 
         #[cfg(unix)]
         {
             let alias = directory.path().join("subprocess-hard-link.log");
             std::fs::hard_link(&path, &alias).expect("hard-link evidence file");
-            assert!(matches!(
-                FileEvidenceStore::open(&alias),
-                Err(EvidenceError::PathAlreadyOpen)
-            ));
+            assert!(matches!(FileEvidenceStore::open(&alias), Err(EvidenceError::PathAlreadyOpen)));
         }
 
         child.kill().expect("kill lock holder");
         let _ = child.wait().expect("wait lock holder");
-        let file = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .expect("evidence file");
+        let file = OpenOptions::new().read(true).open(&path).expect("evidence file");
         let canonical = path.canonicalize().expect("canonical path");
         let identity = file_identity(&file, &canonical).expect("file identity");
         let lock_path = FileProcessLock::path_for(&canonical, &identity);
@@ -745,10 +627,8 @@ mod tests {
         }
         // 模拟尾行半写：追加一行不完整的内容
         {
-            let mut file = OpenOptions::new()
-                .append(true)
-                .open(&path)
-                .expect("open for corruption");
+            let mut file =
+                OpenOptions::new().append(true).open(&path).expect("open for corruption");
             // 半行：缺少末尾字段，不含换行
             file.write_all(b"3\tevidence-record/v1|corrupt|v1|s|batch|digest|")
                 .expect("write corrupt");
@@ -757,10 +637,7 @@ mod tests {
         }
         // 清理锁文件使 reopen 可行
         {
-            let file = OpenOptions::new()
-                .read(true)
-                .open(&path)
-                .expect("open for identity");
+            let file = OpenOptions::new().read(true).open(&path).expect("open for identity");
             let canonical = path.canonicalize().expect("canonical path");
             let identity = file_identity(&file, &canonical).expect("file identity");
             let lock_path = FileProcessLock::path_for(&canonical, &identity);
@@ -805,10 +682,7 @@ mod tests {
         }
         // 清理锁
         {
-            let file = OpenOptions::new()
-                .read(true)
-                .open(&path)
-                .expect("open for identity");
+            let file = OpenOptions::new().read(true).open(&path).expect("open for identity");
             let canonical = path.canonicalize().expect("canonical path");
             let identity = file_identity(&file, &canonical).expect("file identity");
             let lock_path = FileProcessLock::path_for(&canonical, &identity);
@@ -817,10 +691,7 @@ mod tests {
             }
         }
         // 重新打开：非尾行损坏应拒绝（第 2 行损坏但第 3 行存在）
-        assert!(
-            FileEvidenceStore::open(&path).is_err(),
-            "非尾行损坏应拒绝打开"
-        );
+        assert!(FileEvidenceStore::open(&path).is_err(), "非尾行损坏应拒绝打开");
     }
 
     // ── 流式迭代器测试 ──
@@ -859,12 +730,7 @@ mod tests {
         }
         let iter = super::FileEvidenceIter::open(&path).expect("打开迭代器");
         let got: Vec<_> = iter.collect::<Result<Vec<_>, _>>().expect("全部解析成功");
-        assert_eq!(
-            got.len(),
-            expected.len(),
-            "流式迭代器应读取全部 {0} 条记录",
-            expected.len()
-        );
+        assert_eq!(got.len(), expected.len(), "流式迭代器应读取全部 {0} 条记录", expected.len());
         assert_eq!(got, expected, "流式迭代器结果应与全量写入结果一致");
     }
 
@@ -912,10 +778,7 @@ mod tests {
         for (i, receipt) in page.iter().enumerate() {
             let idx = 5 + i;
             assert_eq!(receipt.seq, expected[idx].seq, "分页条目 [{i}] 序号不匹配");
-            assert_eq!(
-                receipt.record, expected[idx].record,
-                "分页条目 [{i}] 记录不匹配"
-            );
+            assert_eq!(receipt.record, expected[idx].record, "分页条目 [{i}] 记录不匹配");
         }
         // 边界：offset 超出范围
         let empty_page = super::read_entries_page(&path, 100, 10).expect("超出范围");
